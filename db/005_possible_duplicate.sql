@@ -1,0 +1,1 @@
+ALTER TABLE messages ADD COLUMN possible_duplicate BOOLEAN NOT NULL DEFAULT false

@@ -1,0 +1,63 @@
+from fastapi import FastAPI , HTTPException
+from pydantic import BaseModel
+from typing import Literal
+from uuid import UUID
+from crash import crash_point
+import psycopg
+
+DB_URL ="postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
+
+class Message(BaseModel):
+    id : str
+    name : str
+    property_id: str
+    message : str
+
+class Decision(BaseModel):
+    id: UUID
+    decision: Literal['approve' , 'edit' , 'reject'] 
+    edited_body: str | None=None
+
+app=FastAPI()
+
+@app.post("/message")
+def handler(input:Message):
+    with psycopg.connect(DB_URL) as conn:
+        row=conn.execute("INSERT into messages (external_id ,  sender_ref , channel , property_id , body)" 
+        "VALUES (%s , %s  , 'form' , %s , %s ) " 
+        "ON CONFLICT (channel, external_id) DO NOTHING RETURNING id" , (input.id, input.name, input.property_id, input.message)).fetchone()
+        conn.commit()
+        crash_point("after_commit")
+        if row is None:
+            row = conn.execute("SELECT id FROM messages WHERE channel = 'form' AND external_id = %s",
+                (input.id,),).fetchone()
+        return {"id": row[0]}
+
+@app.post("/decision")
+def decide(input:Decision):
+    if input.decision == 'edit' and (not input.edited_body or not input.edited_body.strip()):
+        raise HTTPException(status_code=422, detail="edited_body is required when decision is edit")
+    if input.decision == 'reject':
+        new_status ='rejected'
+    else:
+        new_status='approved'
+    with psycopg.connect(DB_URL) as conn:
+        row=conn.execute("UPDATE messages SET status=%s , decision=%s , edited_body=%s , attempts =0 WHERE id=%s AND status='awaiting_approval' RETURNING id" , (new_status , input.decision , input.edited_body , input.id),).fetchone()
+        conn.commit()
+        crash_point("after_commit")
+    if row is None:
+        raise HTTPException(status_code=409)
+    return {"Decision" : "Completed"}
+
+@app.get("/messages")
+def messages(status: str = 'awaiting_approval'):
+    with psycopg.connect(DB_URL) as conn:
+        rows= conn.execute("SELECT id , property_id , body , draft , sender_ref , created_at FROM messages WHERE status = %s ORDER BY created_at" , (status,)).fetchall()
+        results= []
+        for r in rows:
+            results.append({"id": r[0], "property_id": r[1], "body":r[2] , "draft":r[3] , "sender_ref":r[4] , "created_at":r[5]})
+        return results
+
+
+    
+    
