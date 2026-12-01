@@ -5,6 +5,7 @@ from langgraph.graph import StateGraph, START, END
 from typing import TypedDict
 from dotenv import load_dotenv
 from crash import crash_point
+from retrieval import retrieve
 import psycopg
 import os
 
@@ -27,8 +28,10 @@ class State(TypedDict):
     draft : str
     decision : str
     body : str | None
+    chunks : list[str]
 
-def draft_reply(body: str) -> str:
+def draft_reply(body: str , chunks: list[str]) -> str:
+    notes = "\n\n".join(chunks)
     prompt = """You are the host of a holiday rental, replying to a guest's message.
 
 Language:
@@ -42,9 +45,11 @@ Voice:
 - Warm but professional. Use the polite plural form in languages that have one (Greek "εσείς", Turkish "siz").
 
 Facts:
-- You have no details about this property: check-in or check-out times, parking, wifi name or password, address, directions, prices, house rules, amenities.
-- Never state, guess or imply any such detail, not even with "usually", "probably" or "typically".
-- For a question about any such detail: thank the guest, name the specific topic they asked about, and say you will send them the details shortly.
+- The property notes at the end are your only source of facts about this property.
+- Answer from the notes only when they answer the guest's exact question explicitly. An item or service that is only similar or related does not count.
+- Never state, guess or imply anything the notes do not say, not even with "usually", "probably" or "typically".
+- For anything the notes do not answer explicitly: name the topic in the guest's own words and say you will send the details shortly.
+- If the message asks several things, answer each part separately: from the notes where they answer it, otherwise with the line above.
 
 Problems:
 - If the guest reports a problem, damage, or anything urgent (leak, no power, no hot water, locked out, safety issue), do not thank them for asking.
@@ -56,15 +61,23 @@ Format:
 - Do not end with a question or an offer of further help.
 - Output only the reply text that will be sent to the guest, nothing else.
 """
-    response = chain.invoke([("system" , prompt) , ("human", body)])     
+    system = prompt + "\n\nProperty notes:\n" + notes
+    response = chain.invoke([("system" , system ) , ("human", body)])     
     print(response)
     return response
+
+def retrieve_context(state:State):
+    with psycopg.connect(DB_URL) as conn:
+        question , property_id =conn.execute("SELECT body , property_id FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
+    chunks = retrieve(property_id , question)
+    return {"chunks": chunks}
+            
 
 def generate_draft(state:State):
     with psycopg.connect(DB_URL) as conn:
         query=conn.execute("SELECT body FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
     crash_point("before_model")
-    fake=draft_reply(query[0])
+    fake=draft_reply(query[0] , state["chunks"])
     crash_point("after_model")
     return {"draft": fake}
 
@@ -93,8 +106,10 @@ graph = StateGraph(State)
 graph.add_node("generate_draft" , generate_draft)
 graph.add_node("wait_for_approval", wait_for_approval)
 graph.add_node("send_reply" , send_reply)
+graph.add_node("retrieve_context" , retrieve_context)
 
-graph.add_edge(START , "generate_draft")
+graph.add_edge(START , "retrieve_context")
+graph.add_edge("retrieve_context" , "generate_draft")
 graph.add_edge("generate_draft" , "wait_for_approval")
 graph.add_edge("wait_for_approval" , "send_reply")
 graph.add_edge("send_reply", END)
