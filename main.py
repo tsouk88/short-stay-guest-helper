@@ -52,10 +52,10 @@ def decide(input:Decision):
 @app.get("/messages")
 def messages(status: str = 'awaiting_approval'):
     with psycopg.connect(DB_URL) as conn:
-        rows= conn.execute("SELECT id , property_id , body , draft , sender_ref , created_at FROM messages WHERE status = %s ORDER BY created_at" , (status,)).fetchall()
+        rows= conn.execute("SELECT id , property_id , body , draft , sender_ref , created_at , guest_language , body_el , draft_el FROM messages WHERE status = %s ORDER BY created_at" , (status,)).fetchall()
         results= []
         for r in rows:
-            results.append({"id": r[0], "property_id": r[1], "body":r[2] , "draft":r[3] , "sender_ref":r[4] , "created_at":r[5]})
+            results.append({"id": r[0], "property_id": r[1], "body":r[2] , "draft":r[3] , "sender_ref":r[4] , "created_at":r[5] , "guest_language":r[6], "body_el":r[7], "draft_el":r[8]})
         return results
 
 

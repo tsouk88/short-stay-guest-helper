@@ -12,9 +12,26 @@ type Pending = {
   draft: string | null;
   sender_ref: string;
   created_at: string;
+  // Filled by the worker's translate_for_owner node. Null on messages written
+  // before translation existed, which are shown as before.
+  guest_language: string | null;
+  body_el: string | null;
+  draft_el: string | null;
 };
 
 const POLL_MS = 5000;
+
+// The host reads and writes Greek. A message needs translation when the guest
+// wrote in any other language (Greeklish comes back as "el").
+function isForeign(item: Pending) {
+  return item.guest_language !== null && item.guest_language !== "el";
+}
+
+// The text the host sees in the box before touching it: the Greek translation
+// of the draft for a foreign guest, the draft itself otherwise.
+function startText(item: Pending) {
+  return (isForeign(item) ? item.draft_el : item.draft) ?? "";
+}
 
 export default function ApprovePage() {
   const [items, setItems] = useState<Pending[]>([]);
@@ -47,7 +64,7 @@ export default function ApprovePage() {
 
   async function decide(item: Pending, choice: "approve" | "reject") {
     const text = edits[item.id];
-    const edited = choice === "approve" && text !== undefined && text !== (item.draft ?? "");
+    const edited = choice === "approve" && text !== undefined && text !== startText(item);
     const payload = {
       id: item.id,
       decision: edited ? "edit" : choice,
@@ -64,6 +81,13 @@ export default function ApprovePage() {
       });
       if (res.ok) {
         setItems((list) => list.filter((i) => i.id !== item.id));
+        // Forget the edit. Once the edit loop exists, the same message comes
+        // back for a second approval, and an old edit would make it look changed.
+        setEdits((m) => {
+          const next = { ...m };
+          delete next[item.id];
+          return next;
+        });
         return;
       }
       const body = await res.json().catch(() => ({}));
@@ -99,8 +123,9 @@ export default function ApprovePage() {
 
       <div className="mt-8 space-y-6">
         {items.map((item) => {
-          const text = edits[item.id] ?? item.draft ?? "";
-          const changed = edits[item.id] !== undefined && edits[item.id] !== (item.draft ?? "");
+          const foreign = isForeign(item);
+          const text = edits[item.id] ?? startText(item);
+          const changed = edits[item.id] !== undefined && edits[item.id] !== startText(item);
           const empty = text.trim() === "";
           return (
             <article key={item.id} className="rounded-lg border border-stone-200 bg-white p-5">
@@ -110,11 +135,41 @@ export default function ApprovePage() {
                 <span>{new Date(item.created_at).toLocaleString()}</span>
               </header>
 
-              <p className="mt-3 whitespace-pre-wrap">{item.body}</p>
+              {foreign ? (
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                      Guest wrote ({item.guest_language})
+                    </span>
+                    <p className="mt-1 whitespace-pre-wrap">{item.body}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                      In Greek
+                    </span>
+                    <p className="mt-1 whitespace-pre-wrap">{item.body_el}</p>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-3 whitespace-pre-wrap">{item.body}</p>
+              )}
+
+              {foreign && (
+                <div className="mt-4 rounded-md bg-stone-50 p-3">
+                  <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                    Will be sent to the guest ({item.guest_language})
+                  </span>
+                  <p className="mt-1 whitespace-pre-wrap text-stone-700">{item.draft}</p>
+                </div>
+              )}
 
               <label className="mt-4 block">
                 <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
-                  {changed ? "Your edited reply" : "Draft reply"}
+                  {changed
+                    ? "Your edited reply"
+                    : foreign
+                      ? "The reply above, translated into Greek"
+                      : "Draft reply"}
                 </span>
                 <textarea
                   rows={4}

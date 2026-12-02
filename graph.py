@@ -6,6 +6,7 @@ from typing import TypedDict
 from dotenv import load_dotenv
 from crash import crash_point
 from retrieval import retrieve
+from translation import owner_translation , translate_edit
 import psycopg
 import os
 
@@ -29,6 +30,9 @@ class State(TypedDict):
     decision : str
     body : str | None
     chunks : list[str]
+    guest_language : str
+    body_el: str
+    draft_el: str
 
 def draft_reply(body: str , chunks: list[str]) -> str:
     notes = "\n\n".join(chunks)
@@ -81,9 +85,32 @@ def generate_draft(state:State):
     crash_point("after_model")
     return {"draft": fake}
 
+def translate_for_owner(state:State):
+    with psycopg.connect(DB_URL) as conn:
+        question  =conn.execute("SELECT body FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
+    draft=state["draft"]
+    result=owner_translation(question[0] , draft)
+    return{"draft_el" : result.draft_el , "body_el": result.guest_message_el , "guest_language": result.guest_language}
+
+
 def wait_for_approval(state:State):
     approved= interrupt(state["draft"])
     return {"decision" : approved["decision"] , "body" : approved["body"]}
+
+def route_after_approval(state:State):
+    if state["decision"] == "edit":
+        if state["guest_language"] == "el":
+            return "send_reply"
+        else:
+            return "translate_edit"
+    return "send_reply"
+
+def edit_translation(state:State):
+    draft , eldraft = translate_edit(state["guest_language"] , state["body"])
+    crash_point("in_translate_edit")
+    return {"draft" : draft , "draft_el" : eldraft}
+
+
 
 def send_reply(state:State):
     if state["decision"] == 'edit':
@@ -107,9 +134,13 @@ graph.add_node("generate_draft" , generate_draft)
 graph.add_node("wait_for_approval", wait_for_approval)
 graph.add_node("send_reply" , send_reply)
 graph.add_node("retrieve_context" , retrieve_context)
+graph.add_node("translate_for_owner" , translate_for_owner)
+graph.add_node("translate_edit" , edit_translation)
 
 graph.add_edge(START , "retrieve_context")
 graph.add_edge("retrieve_context" , "generate_draft")
-graph.add_edge("generate_draft" , "wait_for_approval")
-graph.add_edge("wait_for_approval" , "send_reply")
+graph.add_edge("generate_draft" , "translate_for_owner")
+graph.add_edge("translate_for_owner" , "wait_for_approval")
+graph.add_conditional_edges("wait_for_approval" , route_after_approval)
+graph.add_edge("translate_edit" , "wait_for_approval")
 graph.add_edge("send_reply", END)

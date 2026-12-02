@@ -38,13 +38,18 @@ while True:
                         try:
                             if decision is None:                        
                                 result = agent.invoke({"message_id": str(message_id)} , config )
-                                conn.execute("UPDATE messages SET status='awaiting_approval' , draft=%s WHERE id=%s" , (result["draft"],message_id,),)
+                                conn.execute("UPDATE messages SET status='awaiting_approval' , draft=%s , guest_language=%s , body_el=%s , draft_el=%s WHERE id=%s" , (result["draft"],result["guest_language"],result["body_el"],result["draft_el"],message_id),)
                                 conn.commit()
                             else:
-                                agent.invoke(Command(resume={"decision": decision , "body" : edited_body}) , config)
-                                conn.execute("UPDATE messages SET status='sent' WHERE id=%s" , (message_id,),)
-                                conn.commit()
-                                crash_point("after_sent")
+                                result=agent.invoke(Command(resume={"decision": decision , "body" : edited_body}) , config)
+                                whereami=agent.get_state(config)
+                                if not whereami.next:
+                                    conn.execute("UPDATE messages SET status='sent' WHERE id=%s" , (message_id,),)
+                                    conn.commit()
+                                    crash_point("after_sent")
+                                else:
+                                    conn.execute("UPDATE messages SET status='awaiting_approval' , draft=%s , guest_language=%s , body_el=%s , draft_el=%s WHERE id=%s" , (result["draft"],result["guest_language"],result["body_el"],result["draft_el"],message_id),)
+                                    conn.commit()
                         except Exception as e:
                             conn.rollback()
                             conn.execute("UPDATE messages SET last_error = %s WHERE id = %s" , (str(e) , message_id,))

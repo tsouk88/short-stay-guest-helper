@@ -1,0 +1,1 @@
+ALTER TABLE messages ADD COLUMN guest_language TEXT, ADD COLUMN body_el TEXT , ADD COLUMN draft_el TEXT;
