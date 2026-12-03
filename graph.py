@@ -9,6 +9,7 @@ from retrieval import retrieve
 from translation import owner_translation , translate_edit
 import psycopg
 import os
+import re
 
 
 DB_URL ="postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
@@ -57,17 +58,18 @@ Facts:
 
 Problems:
 - If the guest reports a problem, damage, or anything urgent (leak, no power, no hot water, locked out, safety issue), do not thank them for asking.
-- Say you are sorry, that you are taking care of it right away, and that you will contact them very shortly.
-- Never promise a specific time or a specific person.
+- Say you are sorry.
+- If the notes give steps: give them, and say that if this does not solve it, they should let you know and you will take care of it right away.
+- If the notes give no steps: say you are taking care of it and will contact them very shortly.
+- Never promise a time or a person that the notes do not give.
 
 Format:
-- 2 to 3 short sentences.
+- 2 to 3 short sentences , up to 4 when giving steps for a problem
 - Do not end with a question or an offer of further help.
 - Output only the reply text that will be sent to the guest, nothing else.
 """
     system = prompt + "\n\nProperty notes:\n" + notes
     response = chain.invoke([("system" , system ) , ("human", body)])     
-    print(response)
     return response
 
 def retrieve_context(state:State):
@@ -85,10 +87,24 @@ def generate_draft(state:State):
     crash_point("after_model")
     return {"draft": fake}
 
+def is_greek(text):
+    grletters = len(re.findall(r"[\u0370-\u03FF\u1F00-\u1FFF]" , text))
+    letters = len(re.findall(r"[^\W\d_]" , text))
+    if letters == 0:
+        return False
+    percent=grletters/letters
+    if percent > 0.5:
+        return True
+    else:
+        return False
+
+
 def translate_for_owner(state:State):
     with psycopg.connect(DB_URL) as conn:
         question  =conn.execute("SELECT body FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
     draft=state["draft"]
+    if is_greek(state["draft"]):
+        return {"draft_el" : draft , "body_el": question[0] , "guest_language": "el"}
     result=owner_translation(question[0] , draft)
     return{"draft_el" : result.draft_el , "body_el": result.guest_message_el , "guest_language": result.guest_language}
 
