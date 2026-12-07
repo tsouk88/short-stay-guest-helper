@@ -72,7 +72,7 @@ if __name__ == "__main__":
             else:
                 print(result["draft"])
                 print(f"{case["name"]} Problems:{problems} Reason:{verdict.reason} Error:{verdict.error}")
-        print(f"{passed}  {case['name']}")
+        print(f"Passed: {case['name']}")
 
 
 

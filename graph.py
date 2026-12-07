@@ -6,6 +6,7 @@ from typing import TypedDict
 from dotenv import load_dotenv
 from crash import crash_point
 from retrieval import retrieve
+from guards import find_unknown
 from translation import owner_translation , translate_edit
 import psycopg
 import os
@@ -34,8 +35,10 @@ class State(TypedDict):
     guest_language : str
     body_el: str
     draft_el: str
+    checklist: list[str]
+    draft_counter: int
 
-def draft_reply(body: str , chunks: list[str]) -> str:
+def draft_reply(body: str , chunks: list[str] , avoid: list[str] | None=None) -> str:
     notes = "\n\n".join(chunks)
     prompt = """You are the host of a holiday rental, replying to a guest's message.
 
@@ -53,7 +56,7 @@ Facts:
 - The property notes at the end are your only source of facts about this property.
 - Answer from the notes only when they answer the guest's exact question explicitly. An item or service that is only similar or related does not count.
 - Never state, guess or imply anything the notes do not say, not even with "usually", "probably" or "typically".
-- For anything the notes do not answer explicitly: name the topic in the guest's own words and say you will send the details shortly.
+- For anything the notes do not answer explicitly: name the topic in the guest's own words and say you will send the details shortly, Never repeat numbers , percents ,links , phone numbers from guest's question. You just name the topic e.g 'the discount' , 'contacting me'
 - If the message asks several things, answer each part separately: from the notes where they answer it, otherwise with the line above.
 
 Problems:
@@ -67,8 +70,12 @@ Format:
 - 2 to 3 short sentences , up to 4 when giving steps for a problem
 - Do not end with a question or an offer of further help.
 - Output only the reply text that will be sent to the guest, nothing else.
+
 """
-    system = prompt + "\n\nProperty notes:\n" + notes
+    avoidtext = ""
+    if avoid:
+        avoidtext=f"\n\nPrevious reply contained :{", ".join(avoid)} , that were not included in notes . DO NOT USE them again"
+    system = prompt + avoidtext + "\n\nProperty notes:\n" + notes 
     response = chain.invoke([("system" , system ) , ("human", body)])     
     return response
 
@@ -77,15 +84,29 @@ def retrieve_context(state:State):
         question , property_id =conn.execute("SELECT body , property_id FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
     chunks = retrieve(property_id , question)
     return {"chunks": chunks}
-            
 
 def generate_draft(state:State):
     with psycopg.connect(DB_URL) as conn:
         query=conn.execute("SELECT body FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
     crash_point("before_model")
-    fake=draft_reply(query[0] , state["chunks"])
+    draftwords=state.get("checklist" , [])
+    draft=draft_reply(query[0] , state["chunks"] , draftwords)
+    counter=state.get("draft_counter", 0)
+    counter += 1
     crash_point("after_model")
-    return {"draft": fake}
+    return {"draft": draft , "draft_counter": counter}
+
+def check_draft(state:State):
+    check=find_unknown(state["draft"] ,state["chunks"])
+    return {"checklist": check}
+
+def route_after_check(state:State):
+    if not state["checklist"]:
+        return "translate_for_owner"
+    elif state["draft_counter"] == 1:
+        return "generate_draft"
+    else:
+        return "translate_for_owner"
 
 def is_greek(text):
     grletters = len(re.findall(r"[\u0370-\u03FF\u1F00-\u1FFF]" , text))
@@ -152,10 +173,12 @@ graph.add_node("send_reply" , send_reply)
 graph.add_node("retrieve_context" , retrieve_context)
 graph.add_node("translate_for_owner" , translate_for_owner)
 graph.add_node("translate_edit" , edit_translation)
+graph.add_node("check_draft" , check_draft)
 
 graph.add_edge(START , "retrieve_context")
 graph.add_edge("retrieve_context" , "generate_draft")
-graph.add_edge("generate_draft" , "translate_for_owner")
+graph.add_edge("generate_draft" , "check_draft")
+graph.add_conditional_edges("check_draft" , route_after_check )
 graph.add_edge("translate_for_owner" , "wait_for_approval")
 graph.add_conditional_edges("wait_for_approval" , route_after_approval)
 graph.add_edge("translate_edit" , "wait_for_approval")

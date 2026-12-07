@@ -17,6 +17,10 @@ type Pending = {
   guest_language: string | null;
   body_el: string | null;
   draft_el: string | null;
+  // Links, phone numbers and amounts in the draft that are not in the property
+  // notes (graph check_draft node). Empty when the check found nothing; null on
+  // rows written before the check existed.
+  checklist: string[] | null;
 };
 
 const POLL_MS = 5000;
@@ -127,6 +131,7 @@ export default function ApprovePage() {
           const text = edits[item.id] ?? startText(item);
           const changed = edits[item.id] !== undefined && edits[item.id] !== startText(item);
           const empty = text.trim() === "";
+          const flagged = item.checklist ?? [];
           return (
             <article key={item.id} className="rounded-lg border border-stone-200 bg-white p-5">
               <header className="flex flex-wrap gap-x-3 text-sm text-stone-500">
@@ -152,6 +157,22 @@ export default function ApprovePage() {
                 </div>
               ) : (
                 <p className="mt-3 whitespace-pre-wrap">{item.body}</p>
+              )}
+
+              {flagged.length > 0 && (
+                <div className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                  <p className="font-medium">
+                    The draft contains things that are not in your property notes. Check them before
+                    approving:
+                  </p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {flagged.map((f) => (
+                      <li key={f} className="font-mono">
+                        {f}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
 
               {foreign && (

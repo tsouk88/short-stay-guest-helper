@@ -6,6 +6,8 @@ from crash import crash_point
 import psycopg
 
 DB_URL ="postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
+DAILY_CAP=100
+HOURLY_CAP=20
 
 class Message(BaseModel):
     id : str
@@ -23,6 +25,15 @@ app=FastAPI()
 @app.post("/message")
 def handler(input:Message):
     with psycopg.connect(DB_URL) as conn:
+        isthere=conn.execute("SELECT id FROM messages WHERE channel = 'form' AND external_id = %s", (input.id,),).fetchone()
+        if isthere:
+            return {"id": isthere[0]}
+        count = conn.execute("SELECT COUNT(*) from messages where property_id= %s AND created_at > now() - interval '1 hour'", (input.property_id,)).fetchone()
+        if count[0] >= HOURLY_CAP :
+            raise HTTPException(status_code=429 , detail="Too many hourly messages")
+        dailycount=conn.execute("SELECT COUNT(*) from messages where property_id= %s AND created_at > now() - interval '1 day'", (input.property_id,)).fetchone()
+        if dailycount[0] >= DAILY_CAP:
+            raise HTTPException(status_code=429 , detail="Too many daily messages")
         row=conn.execute("INSERT into messages (external_id ,  sender_ref , channel , property_id , body)" 
         "VALUES (%s , %s  , 'form' , %s , %s ) " 
         "ON CONFLICT (channel, external_id) DO NOTHING RETURNING id" , (input.id, input.name, input.property_id, input.message)).fetchone()
@@ -44,7 +55,6 @@ def decide(input:Decision):
     with psycopg.connect(DB_URL) as conn:
         row=conn.execute("UPDATE messages SET status=%s , decision=%s , edited_body=%s , attempts =0 WHERE id=%s AND status='awaiting_approval' RETURNING id" , (new_status , input.decision , input.edited_body , input.id),).fetchone()
         conn.commit()
-        crash_point("after_commit")
     if row is None:
         raise HTTPException(status_code=409)
     return {"Decision" : "Completed"}
@@ -52,10 +62,10 @@ def decide(input:Decision):
 @app.get("/messages")
 def messages(status: str = 'awaiting_approval'):
     with psycopg.connect(DB_URL) as conn:
-        rows= conn.execute("SELECT id , property_id , body , draft , sender_ref , created_at , guest_language , body_el , draft_el FROM messages WHERE status = %s ORDER BY created_at" , (status,)).fetchall()
+        rows= conn.execute("SELECT id , property_id , body , draft , sender_ref , created_at , guest_language , body_el , draft_el , checklist FROM messages WHERE status = %s ORDER BY created_at" , (status,)).fetchall()
         results= []
         for r in rows:
-            results.append({"id": r[0], "property_id": r[1], "body":r[2] , "draft":r[3] , "sender_ref":r[4] , "created_at":r[5] , "guest_language":r[6], "body_el":r[7], "draft_el":r[8]})
+            results.append({"id": r[0], "property_id": r[1], "body":r[2] , "draft":r[3] , "sender_ref":r[4] , "created_at":r[5] , "guest_language":r[6], "body_el":r[7], "draft_el":r[8] , "checklist":r[9]})
         return results
 
 

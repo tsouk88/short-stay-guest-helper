@@ -1,0 +1,25 @@
+import re
+
+def find_unknown(draft: str, chunks: list[str]) -> list[str]:
+    words=re.findall(r"(?:https?://|www\.)\S+" , draft)
+    draftprices=re.findall(r"(?:[€$£₺]\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:[€$£₺%]|ευρώ|euros?|EUR|TL|lira))" , draft , flags=re.IGNORECASE)
+    chunk= "\n\n".join(chunks)
+    prices=re.findall(r"(?:[€$£₺]\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:[€$£₺%]|ευρώ|euros?|EUR|TL|lira))" , chunk , flags=re.IGNORECASE)
+    phones=re.findall(r"(\+?\d[\d -]{6,}\d)" , draft)
+    chunk_digits= re.sub(r"\D", "", chunk)
+    errors=[]
+    chunkprices= []
+    for price in prices:
+        chunkprices.append(re.sub(r"\D", "" , price))
+    for p in draftprices:
+        s=re.sub(r"\D", "", p)
+        if s not in chunkprices:
+            errors.append(p)
+    for phone in phones:
+        digits=re.sub(r"\D", "", phone)
+        if digits not in chunk_digits:
+            errors.append(phone)
+    for link in words:
+        if link not in chunk:
+            errors.append(link)
+    return errors
