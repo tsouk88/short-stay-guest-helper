@@ -48,7 +48,7 @@ while True:
                                     conn.commit()
                                     crash_point("after_sent")
                                 else:
-                                    conn.execute("UPDATE messages SET status='awaiting_approval' , off_topic=%s ,draft=%s , checklist=%s ,guest_language=%s , body_el=%s , draft_el=%s WHERE id=%s" , (result.get("off_topic", False), result["draft"],result.get("checklist" , []),result["guest_language"],result["body_el"],result["draft_el"],message_id),)
+                                    conn.execute("UPDATE messages SET status='awaiting_approval' , off_topic=%s ,draft=%s , checklist=%s ,guest_language=%s , body_el=%s , draft_el=%s , notified_at = NULL WHERE id=%s" , (result.get("off_topic", False), result["draft"],result.get("checklist" , []),result["guest_language"],result["body_el"],result["draft_el"],message_id),)
                                     conn.commit()
                         except Exception as e:
                             conn.rollback()
