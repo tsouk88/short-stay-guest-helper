@@ -21,6 +21,9 @@ type Pending = {
   // notes (graph check_draft node). Empty when the check found nothing; null on
   // rows written before the check existed.
   checklist: string[] | null;
+  // True when the model judged the guest's message unrelated to the stay
+  // (coding, jokes, general questions); the draft is then a polite refusal.
+  off_topic: boolean | null;
 };
 
 const POLL_MS = 5000;
@@ -157,6 +160,16 @@ export default function ApprovePage() {
                 </div>
               ) : (
                 <p className="mt-3 whitespace-pre-wrap">{item.body}</p>
+              )}
+
+              {item.off_topic && (
+                <div className="mt-4 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900">
+                  <p className="font-medium">This message looks unrelated to the stay.</p>
+                  <p className="mt-1">
+                    The draft below politely declines it. If the guest really is asking about the stay,
+                    write your own reply instead.
+                  </p>
+                </div>
               )}
 
               {flagged.length > 0 && (

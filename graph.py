@@ -1,8 +1,8 @@
 from langgraph.types import interrupt
 from langchain.chat_models import init_chat_model
-from langchain_core.output_parsers import StrOutputParser
 from langgraph.graph import StateGraph, START, END
 from typing import TypedDict
+from pydantic import BaseModel , Field
 from dotenv import load_dotenv
 from crash import crash_point
 from retrieval import retrieve
@@ -24,7 +24,6 @@ llm = init_chat_model(
             timeout=20
         )
 
-chain=llm|StrOutputParser()
 
 class State(TypedDict):
     message_id : str
@@ -37,8 +36,16 @@ class State(TypedDict):
     draft_el: str
     checklist: list[str]
     draft_counter: int
+    off_topic: bool
 
-def draft_reply(body: str , chunks: list[str] , avoid: list[str] | None=None) -> str:
+class DraftResult(BaseModel):
+    off_topic: bool=Field(description="""its True when the question is asking for something different than staying information, house info  , area info , trip information , greetings , thank you's .  
+    Examples for True : asking you to code in any language , asking you for jokes , asking general knowledge questions
+    Examples for False : restaurants or weather nearby , problems in the house  """)
+    reply: str=Field(description="""If off_topic was True: you politely deny the request and say that you can only help with stuff about their stay 
+                                    If off_topic was False: you reply to the guest following all the rules in the system prompt""")
+
+def draft_reply(body: str , chunks: list[str] , avoid: list[str] | None=None) -> DraftResult:
     notes = "\n\n".join(chunks)
     prompt = """You are the host of a holiday rental, replying to a guest's message.
 
@@ -76,7 +83,8 @@ Format:
     if avoid:
         avoidtext=f"\n\nPrevious reply contained :{", ".join(avoid)} , that were not included in notes . DO NOT USE them again"
     system = prompt + avoidtext + "\n\nProperty notes:\n" + notes 
-    response = chain.invoke([("system" , system ) , ("human", body)])     
+    model=llm.with_structured_output(DraftResult)
+    response = model.invoke([("system" , system ) , ("human", body)])     
     return response
 
 def retrieve_context(state:State):
@@ -94,7 +102,7 @@ def generate_draft(state:State):
     counter=state.get("draft_counter", 0)
     counter += 1
     crash_point("after_model")
-    return {"draft": draft , "draft_counter": counter}
+    return {"draft": draft.reply , "draft_counter": counter , "off_topic": draft.off_topic}
 
 def check_draft(state:State):
     check=find_unknown(state["draft"] ,state["chunks"])

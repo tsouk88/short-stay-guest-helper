@@ -8,6 +8,10 @@ import { useState } from "react";
 
 const PROPERTIES = ["house-1", "house-2"];
 
+// Same limit as Message.message in main.py (Field max_length). The API is the
+// real check; this only stops the guest before they hit a 422.
+const MAX_MESSAGE_CHARS = 1500;
+
 export default function GuestForm() {
   const [name, setName] = useState("");
   const [property, setProperty] = useState(PROPERTIES[0]);
@@ -27,7 +31,13 @@ export default function GuestForm() {
         body: JSON.stringify({ id: externalId, name, property_id: property, message }),
       });
       if (!res.ok) {
-        setStatus({ ok: false, text: `The API answered ${res.status}.` });
+        const text =
+          res.status === 429
+            ? "Too many messages for this property right now. Please try again later."
+            : res.status === 422
+              ? `The message could not be accepted. It must be at most ${MAX_MESSAGE_CHARS} characters.`
+              : `The API answered ${res.status}.`;
+        setStatus({ ok: false, text });
         return;
       }
       const data = await res.json();
@@ -77,10 +87,18 @@ export default function GuestForm() {
           <textarea
             required
             rows={5}
+            maxLength={MAX_MESSAGE_CHARS}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2"
           />
+          <span
+            className={`mt-1 block text-right text-xs ${
+              message.length >= MAX_MESSAGE_CHARS ? "text-red-700" : "text-stone-400"
+            }`}
+          >
+            {message.length} / {MAX_MESSAGE_CHARS}
+          </span>
         </label>
 
         <button

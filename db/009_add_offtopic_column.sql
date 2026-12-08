@@ -1,0 +1,1 @@
+ALTER TABLE messages ADD COLUMN off_topic BOOLEAN DEFAULT false;

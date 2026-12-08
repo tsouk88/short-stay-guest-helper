@@ -23,7 +23,7 @@ class Verdict(BaseModel):
 def run_case(property_id , message):
     chunks = retrieve(property_id , message)
     draft=draft_reply(message , chunks)
-    return {"chunks": chunks , "draft": draft}
+    return {"chunks": chunks , "draft": draft.reply}
 
 def check_case(case , draft):
     problems = []
