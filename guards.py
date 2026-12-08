@@ -17,9 +17,12 @@ def find_unknown(draft: str, chunks: list[str]) -> list[str]:
             errors.append(p)
     for phone in phones:
         digits=re.sub(r"\D", "", phone)
+        if digits.startswith("30") and len(digits)==12:
+            digits=digits[2:]
         if digits not in chunk_digits:
             errors.append(phone)
     for link in words:
-        if link not in chunk:
-            errors.append(link)
+        cleared=link.rstrip(".,!?;):")
+        if cleared not in chunk:
+            errors.append(cleared)
     return errors
