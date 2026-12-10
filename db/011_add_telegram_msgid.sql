@@ -1,0 +1,1 @@
+ALTER TABLE messages ADD COLUMN telegram_msgid BIGINT;
