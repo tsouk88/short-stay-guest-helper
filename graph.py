@@ -163,7 +163,7 @@ def send_reply(state:State):
     else:
         newbody=(state["draft"])
     with psycopg.connect(DB_URL) as conn:
-        conn.execute("UPDATE messages SET status = 'sending' WHERE id = %s" , (state["message_id"],))
+        conn.execute("UPDATE messages SET status = 'sending' ,  reply_text = %s WHERE id = %s" , (newbody ,state["message_id"],))
         conn.commit()
         crash_point("before_send")
     print(newbody)

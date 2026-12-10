@@ -14,6 +14,7 @@ class Message(BaseModel):
     name : str
     property_id: str
     message : str=Field(max_length=1500)
+    channel:Literal['form' , 'telegram'] ='form'
 
 class Decision(BaseModel):
     id: UUID
@@ -25,7 +26,7 @@ app=FastAPI()
 @app.post("/message")
 def handler(input:Message):
     with psycopg.connect(DB_URL) as conn:
-        isthere=conn.execute("SELECT id FROM messages WHERE channel = 'form' AND external_id = %s", (input.id,),).fetchone()
+        isthere=conn.execute("SELECT id FROM messages WHERE channel = %s AND external_id = %s", (input.channel,input.id, )).fetchone()
         if isthere:
             return {"id": isthere[0]}
         count = conn.execute("SELECT COUNT(*) from messages where property_id= %s AND created_at > now() - interval '1 hour'", (input.property_id,)).fetchone()
@@ -35,13 +36,13 @@ def handler(input:Message):
         if dailycount[0] >= DAILY_CAP:
             raise HTTPException(status_code=429 , detail="Too many daily messages")
         row=conn.execute("INSERT into messages (external_id ,  sender_ref , channel , property_id , body)" 
-        "VALUES (%s , %s  , 'form' , %s , %s ) " 
-        "ON CONFLICT (channel, external_id) DO NOTHING RETURNING id" , (input.id, input.name, input.property_id, input.message)).fetchone()
+        "VALUES (%s , %s  , %s , %s , %s ) " 
+        "ON CONFLICT (channel, external_id) DO NOTHING RETURNING id" , (input.id, input.name,  input.channel , input.property_id, input.message)).fetchone()
         conn.commit()
         crash_point("after_commit")
         if row is None:
-            row = conn.execute("SELECT id FROM messages WHERE channel = 'form' AND external_id = %s",
-                (input.id,),).fetchone()
+            row = conn.execute("SELECT id FROM messages WHERE channel = %s AND external_id = %s",
+                (input.channel,input.id,  )).fetchone()
         return {"id": row[0]}
 
 @app.post("/decision")
