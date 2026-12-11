@@ -10,6 +10,58 @@ API="http://127.0.0.1:8000/message"
 def telegram(method , payload):
     return requests.post(f"{TELEGRAM}/{method}" , json=payload , timeout=10)
 
+TEXTS = {
+    "welcome": {
+        "en": "Welcome! Ask me anything about your stay.",
+        "el": "Καλώς ήρθατε! Ρωτήστε με ό,τι θέλετε για τη διαμονή σας.",
+        "tr": "Hoş geldiniz! Konaklamanızla ilgili her şeyi sorabilirsiniz.",
+        "nb": "Velkommen! Spør meg om alt du lurer på angående oppholdet ditt.",
+        "no": "Velkommen! Spør meg om alt du lurer på angående oppholdet ditt.",
+        "sv": "Välkommen! Fråga mig vad du vill om din vistelse.",
+    },
+    "scan_qr": {
+        "en": "Please scan the QR code in the house.",
+        "el": "Παρακαλώ σκανάρετε τον κωδικό QR που υπάρχει στο σπίτι.",
+        "tr": "Lütfen evdeki QR kodunu tarayın.",
+        "nb": "Vennligst skann QR-koden i huset.",
+        "no": "Vennligst skann QR-koden i huset.",
+        "sv": "Vänligen skanna QR-koden i huset.",
+    },
+    "rate_limit": {
+        "en": "We're receiving a lot of messages right now. Please try again in a little while.",
+        "el": "Λαμβάνουμε πολλά μηνύματα αυτή τη στιγμή. Παρακαλώ δοκιμάστε ξανά σε λίγο.",
+        "tr": "Şu anda çok fazla mesaj alıyoruz. Lütfen biraz sonra tekrar deneyin.",
+        "nb": "Vi mottar mange meldinger akkurat nå. Prøv igjen om litt.",
+        "no": "Vi mottar mange meldinger akkurat nå. Prøv igjen om litt.",
+        "sv": "Vi tar emot många meddelanden just nu. Försök igen om en stund.",
+    },
+    "too_long": {
+        "en": "Your message is too long. Please keep it under 1500 characters.",
+        "el": "Το μήνυμά σας είναι πολύ μεγάλο. Παρακαλώ γράψτε έως 1500 χαρακτήρες.",
+        "tr": "Mesajınız çok uzun. Lütfen 1500 karakterin altında tutun.",
+        "nb": "Meldingen din er for lang. Hold den under 1500 tegn.",
+        "no": "Meldingen din er for lang. Hold den under 1500 tegn.",
+        "sv": "Ditt meddelande är för långt. Håll det under 1500 tecken.",
+    },
+    "error": {
+        "en": "Something went wrong. Please try again later.",
+        "el": "Κάτι πήγε στραβά. Παρακαλώ δοκιμάστε ξανά αργότερα.",
+        "tr": "Bir sorun oluştu. Lütfen daha sonra tekrar deneyin.",
+        "nb": "Noe gikk galt. Prøv igjen senere.",
+        "no": "Noe gikk galt. Prøv igjen senere.",
+        "sv": "Något gick fel. Försök igen senare.",
+    },
+}
+
+def choose_language(msg , reason):
+    lang=msg["message"]["from"].get("language_code")
+    if lang:
+        finish=lang[:2]
+        if finish in TEXTS[reason]: 
+            return TEXTS[reason][finish]
+    return TEXTS[reason]["en"]
+
+
 offset=None
 
 while True:
@@ -45,20 +97,27 @@ while True:
                                     if row :
                                         conn.execute("INSERT INTO telegram_chats (chat_id, property_id) VALUES (%s, %s) ON CONFLICT (chat_id) DO UPDATE SET property_id = EXCLUDED.property_id, started_at = now()", (guest_chat , house,))
                                         conn.commit()
-                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": "Welcome! Ask me anything about your stay."})
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "welcome")})
                                     else:
-                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": "Please scan the QR code in the house"})
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "scan_qr")})
                                 else:
-                                    reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": "Please scan the QR code in the house"})
+                                    reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "scan_qr")})
                             elif text:
                                 row = conn.execute("SELECT property_id FROM telegram_chats WHERE chat_id = %s" , (guest_chat,)).fetchone()
                                 conn.commit()
                                 if not row:
-                                    reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": "Please scan the QR code in the house"})  
+                                    reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "scan_qr")})  
                                 else:
                                     house=row[0]
                                     apicall=requests.post(API , json= {"id": f"{guest_chat}:{m["message"]["message_id"]}" , "name": f"{guest_chat}" , "property_id": house , "message": text , "channel": "telegram"} , timeout=10)
-                                    print(apicall.status_code)
+                                    code=apicall.status_code
+                                    print(code)
+                                    if code == 429:
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "rate_limit")})
+                                    elif code == 422:
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "too_long")})
+                                    elif code != 200:
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "error")})
                         offset = m["update_id"] + 1
                 except requests.RequestException as e:
                         hide=str(e).replace(token, "***")
