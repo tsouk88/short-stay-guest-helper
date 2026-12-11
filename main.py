@@ -25,6 +25,10 @@ app=FastAPI()
 
 @app.post("/message")
 def handler(input:Message):
+    if " " not in input.message and len(input.message) > 40:
+        raise HTTPException(status_code=400 , detail="not clear message")
+    if not any(c.isalnum() for c in input.message):
+        return {"ignored": True}
     with psycopg.connect(DB_URL) as conn:
         isthere=conn.execute("SELECT id FROM messages WHERE channel = %s AND external_id = %s", (input.channel,input.id, )).fetchone()
         if isthere:

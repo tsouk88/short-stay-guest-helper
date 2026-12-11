@@ -43,6 +43,14 @@ TEXTS = {
         "no": "Meldingen din er for lang. Hold den under 1500 tegn.",
         "sv": "Ditt meddelande är för långt. Håll det under 1500 tecken.",
     },
+    "unclear": {
+        "en": "Sorry, I couldn't understand your message. Please write your question.",
+        "el": "Συγγνώμη, δεν κατάλαβα το μήνυμά σας. Παρακαλώ γράψτε την ερώτησή σας.",
+        "tr": "Üzgünüm, mesajınızı anlayamadım. Lütfen sorunuzu yazın.",
+        "nb": "Beklager, jeg forsto ikke meldingen din. Vennligst skriv spørsmålet ditt.",
+        "no": "Beklager, jeg forsto ikke meldingen din. Vennligst skriv spørsmålet ditt.",
+        "sv": "Förlåt, jag förstod inte ditt meddelande. Vänligen skriv din fråga.",
+    },
     "error": {
         "en": "Something went wrong. Please try again later.",
         "el": "Κάτι πήγε στραβά. Παρακαλώ δοκιμάστε ξανά αργότερα.",
@@ -116,8 +124,10 @@ while True:
                                         reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "rate_limit")})
                                     elif code == 422:
                                         reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "too_long")})
+                                    elif code== 400:
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "unclear")})
                                     elif code != 200:
-                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "error")})
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "error")})                               
                         offset = m["update_id"] + 1
                 except requests.RequestException as e:
                         hide=str(e).replace(token, "***")
