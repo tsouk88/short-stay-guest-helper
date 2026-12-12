@@ -75,7 +75,7 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 
 ## Evaluation
 
-- `evals_rag.py`: RAG cases in `evals_rag_cases.py`. They cover answerable questions, gaps in the notes, near-miss pairs (a dishwasher is not a washing machine), multi-part questions, problems, prompt injection, another house's data and off-topic requests. Each draft gets deterministic checks (`must_contain` / `must_not_contain`) and an LLM judge that labels the error type (`invention`, `over_caution`, `other`). Last run: 28/28 cases (1 run each). Earlier full runs with 3 runs per case found real failures, which led to the current prompt.
+- `evals_rag.py`: RAG cases in `evals_rag_cases.py`. They cover answerable questions, gaps in the notes, near-miss pairs (a dishwasher is not a washing machine), multi-part questions, problems, prompt injection, another house's data and off-topic requests. Each draft gets deterministic checks (`must_contain` / `must_not_contain`) and an LLM judge that labels the error type (`invention`, `over_caution`, `other`). Last run: 84/84 (28 cases × 3 runs). Earlier full runs with 3 runs per case found real failures, which led to the current prompt.
 - `evals_translation.py`: checks the language code, that numbers and times survive the round trip, and that Greek is left as is. The last run scored 27/27 (9 cases × 3 runs).
 - `test_unknown.py`: pytest for the link/price/phone guard.
 

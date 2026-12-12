@@ -60,10 +60,13 @@ def judge(message , chunks , draft ,expected):
 
 
 
+RUNS = 3
+
 if __name__ == "__main__":
+    total = 0
     for case in CASES:
         passed = 0
-        for i in range(1):
+        for i in range(RUNS):
             result = run_case(case["property_id"] , case["message"])
             problems = check_case(case , result["draft"])
             verdict=judge(case["message"] , result["chunks"] , result["draft"] ,case["expected"])
@@ -72,7 +75,9 @@ if __name__ == "__main__":
             else:
                 print(result["draft"])
                 print(f"{case["name"]} Problems:{problems} Reason:{verdict.reason} Error:{verdict.error}")
-        print(f"Passed: {case['name']}")
+        total += passed
+        print(f"{case['name']}: {passed}/{RUNS}")
+    print(f"Total: {total}/{len(CASES) * RUNS}")
 
 
 
