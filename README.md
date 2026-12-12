@@ -1,0 +1,159 @@
+# Guest reply assistant for small holiday rentals
+
+A multilingual assistant that drafts replies to guest messages for a holiday rental host, with the host approving every reply before it is sent. Guests write on Telegram in their own language; the host reads and answers in Greek.
+
+**[▶ Demo video (46s)](docs/demo.mp4)**
+
+## The problem
+
+On Chios, many guests are Turkish visitors who come over on the ferry from Çeşme. A small host usually speaks Greek and some English, not Turkish, and answers the same questions again and again: check-in time, Wi-Fi, parking, the nearest beach.
+
+Tools like Base360 solve guest messaging for large property managers. This project looks at the small host instead: one or two houses, one phone, no PMS.
+
+What it does:
+
+- A guest scans a QR code in the house and asks a question on Telegram, in any language.
+- The system drafts a reply from that house's own notes (RAG) and translates both the question and the draft into Greek for the host.
+- The host approves, rejects, or replies with their own text in Greek. A Greek edit is translated into the guest's language and comes back to the host for a second approval.
+- **Nothing reaches the guest until the host has seen the exact text being sent.**
+
+## How it works
+
+```
+Guest (Telegram)                                              Host (Telegram)
+      │                                                             ▲   │
+      ▼                                                             │   ▼
+ guest_bot.py ──POST /message──► FastAPI ──INSERT──► Postgres ◄── host_bot.py ──POST /decision──► FastAPI
+      ▲                                                 ▲  │
+      │ delivers status='sent' rows                     │  │ claim (FOR UPDATE SKIP LOCKED)
+      └─────────────────────────────────────────────────┘  ▼
+                                                        worker.py ── LangGraph
+```
+
+The LangGraph flow for one message:
+
+```
+retrieve_context → generate_draft → check_draft ─(unknown link/price/phone, first try)─► generate_draft
+                                         │
+                                         ▼
+                                translate_for_owner → wait_for_approval (interrupt)
+                                                            │
+                     approve, or edit by a Greek guest ─────┼────► send_reply
+                     edit for a non-Greek guest ──► translate_edit ──► wait_for_approval (again)
+```
+
+- **Postgres is the single source of truth.** API, worker and both bots are separate processes that only talk through the `messages` table (an outbox). The worker is the only owner of the graph; the API and the bots never call the model.
+- **The graph pauses at a LangGraph `interrupt` with a Postgres checkpointer.** A message can wait hours for the host, and the worker resumes it from a different process with `Command(resume=...)`.
+- **Decisions go through one endpoint.** Buttons in Telegram and the local web page both call `POST /decision`, which uses a single `UPDATE ... WHERE status='awaiting_approval' RETURNING id`. A double click, or a web and Telegram decision racing each other, gets a 409 instead of two sends.
+- **Telegram uses polling only** (`getUpdates`), so the machine needs no open inbound port.
+
+## Design decisions
+
+**Delivery and crashes**
+- Messages are claimed with `FOR UPDATE SKIP LOCKED` and a 2-minute lease; a crashed worker's row is picked up again, and fails after 3 attempts.
+- Crash points (`crash.py`) were placed before and after the model call, before and after the send, and inside the edit translation. Each was run to check what happens on restart: no lost message, no second model call where it can be avoided, and a `possible_duplicate` flag where a duplicate send cannot be ruled out.
+- Bot delivery is at-least-once: `notified_at` and `delivered_at` are set only after Telegram confirms the send.
+
+**Grounding**
+- Retrieval uses pgvector with a hard `property_id` filter, so a guest in one house never gets another house's notes.
+- The prompt only allows facts that are written in the notes. For anything else the draft names the topic and says the host will follow up.
+- A deterministic check (`guards.py`) compares links, prices and phone numbers in the draft against the notes. If the draft contains one that is not in the notes, it is regenerated once with that item to avoid; if it still appears, it is flagged on the web approval page.
+
+**Translation for the host**
+- The host reads a back-translation of the exact draft that would be sent, not a separate Greek answer.
+- Greek drafts (including Greeklish) skip the translation call.
+
+**Abuse and cost**
+- Before the model:
+  - a per-house limit of 20 messages an hour and 100 a day (429);
+  - a 1500-character limit (422);
+  - long text with no spaces is treated as junk (400);
+  - messages with no letters or digits, such as emoji only, are ignored.
+- None of these reach the database or the host.
+- The model marks off-topic requests and politely declines them.
+- Guest contact details (chat id) stay in the database and never enter the graph state or the prompt.
+
+## Evaluation
+
+- `evals_rag.py`: RAG cases in `evals_rag_cases.py`. They cover answerable questions, gaps in the notes, near-miss pairs (a dishwasher is not a washing machine), multi-part questions, problems, prompt injection, another house's data and off-topic requests. Each draft gets deterministic checks (`must_contain` / `must_not_contain`) and an LLM judge that labels the error type (`invention`, `over_caution`, `other`). Last run: 28/28 cases (1 run each). Earlier full runs with 3 runs per case found real failures, which led to the current prompt.
+- `evals_translation.py`: checks the language code, that numbers and times survive the round trip, and that Greek is left as is. The last run scored 27/27 (9 cases × 3 runs).
+- `test_unknown.py`: pytest for the link/price/phone guard.
+
+Known gap: the judge has not been calibrated against human labels yet. It was seen passing a reply that mentioned the wrong house's Wi-Fi.
+
+## Tech stack
+
+- **Backend:** Python, FastAPI, LangGraph (interrupt, conditional edges, Postgres checkpointer), LangChain
+- **Model:** Gemini (`gemini-3.5-flash` for drafts and translation, `gemini-embedding-2` for retrieval)
+- **Database:** PostgreSQL 17 with pgvector, in Docker
+- **Channels:** Telegram Bot API over plain `requests` (no bot framework)
+- **Local web page:** Next.js 15 (`web/`): a test form and an approval page
+
+## Project structure
+
+```
+main.py            FastAPI: POST /message (limits, junk filter, idempotent insert), POST /decision, GET /messages
+worker.py          claims messages, runs and resumes the graph
+graph.py           LangGraph: retrieval, draft, guard, translation, approval interrupt, send
+retrieval.py       pgvector search filtered by property
+translation.py     translation for the host and of host edits
+guards.py          deterministic check for links, prices and phone numbers not in the notes
+ingest.py          splits data/house-*.md by section, embeds, stores in `chunks`
+guest_bot.py       Telegram bot for guests: /start deep link per house, questions, reply delivery
+host_bot.py        Telegram bot for the host: notifications, approve/reject buttons, edit by reply
+crash.py           crash points for the recovery tests
+db/                schema.sql and numbered migrations
+data/              fictional house notes
+web/               Next.js test form and approval page (localhost only)
+evals_*.py         evaluation runners and cases
+```
+
+## Running locally
+
+Requires Docker, Python 3.12+, a Gemini API key and two Telegram bots made with @BotFather.
+
+```bash
+docker compose up -d                       # Postgres + pgvector on 127.0.0.1:5432
+
+# apply the schema, then the migrations in order
+docker compose exec -T postgres psql -U airbnb -d airbnb < db/schema.sql
+# ...then db/002_*.sql to db/013_*.sql, the same way
+
+python -m venv .venv
+.venv\Scripts\activate                     # Windows
+pip install -r requirements.txt
+
+python ingest.py                           # embeds data/house-*.md
+uvicorn main:app --reload                  # API on 127.0.0.1:8000
+python worker.py
+python host_bot.py
+python guest_bot.py
+```
+
+`.env` (not committed):
+
+```
+GEMINI_API_KEY=...
+TELEGRAM_HOST_BOT_TOKEN=...
+TELEGRAM_HOST_CHAT_ID=...     # only this chat can approve
+TELEGRAM_GUEST_BOT_TOKEN=...
+DB_URL=postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb
+```
+
+Guests start with `https://t.me/<guest_bot>?start=house-1`, which is the link inside the QR code for that house.
+
+The database password in `docker-compose.yml` is a throwaway for local use, and the port is bound to localhost.
+
+## Status and next steps
+
+The full loop works end to end on Telegram: guest question → draft → host approval or edit → reply delivered in the guest's language. It runs on one PC. The two houses in `data/` are fictional, and the system is not yet used by a real host.
+
+Next:
+- calibrate the judge against human labels;
+- classify messages, then run auto-send in shadow mode for categories fully answered by the notes (exceptions, money, complaints and emergencies always go to the host);
+- expose my restaurant-menu RAG project as an MCP tool for food questions;
+- run all processes under Docker Compose.
+
+## License
+
+All rights reserved. The code is public so it can be read; it is not licensed for reuse.
