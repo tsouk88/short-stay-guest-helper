@@ -11,6 +11,7 @@ TELEGRAM = f"https://api.telegram.org/bot{token}"
 def telegram(method , payload):
     return requests.post(f"{TELEGRAM}/{method}" , json=payload , timeout=10)
 
+DECISION_LABELS = {"approve": "✅ Εγκρίθηκε", "reject": "❌ Απορρίφθηκε"}
 
 offset=None
 while True:
@@ -50,7 +51,7 @@ while True:
                                     sent=requests.post(API, json={"id" : msgid , "decision": dec , "edited_body" : None} , timeout=10)
                                     if sent.status_code == 200:
                                         reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : "Καταχωρήθηκε"})
-                                        clear=telegram("editMessageText" , {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\nΚαταχωρήθηκε\n{dec}"})
+                                        clear=telegram("editMessageText" , {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\n\n{DECISION_LABELS[dec]}"})
                                     elif sent.status_code == 409:
                                         reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : "Έχει ήδη καταχωρηθεί"})
                                         clear=telegram("editMessageText", {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\n Έχει ήδη καταχωρηθεί "})
