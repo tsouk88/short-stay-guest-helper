@@ -2,7 +2,6 @@ from fastapi import FastAPI , HTTPException
 from pydantic import BaseModel , Field
 from typing import Literal
 from uuid import UUID
-from crash import crash_point
 import psycopg
 
 DB_URL ="postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
@@ -43,7 +42,6 @@ def handler(input:Message):
         "VALUES (%s , %s  , %s , %s , %s ) " 
         "ON CONFLICT (channel, external_id) DO NOTHING RETURNING id" , (input.id, input.name,  input.channel , input.property_id, input.message)).fetchone()
         conn.commit()
-        crash_point("after_commit")
         if row is None:
             row = conn.execute("SELECT id FROM messages WHERE channel = %s AND external_id = %s",
                 (input.channel,input.id,  )).fetchone()
