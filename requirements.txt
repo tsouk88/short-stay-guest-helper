@@ -1,7 +1,8 @@
+# Versions pinned for reproducible installs. For psycopg, ormsgpack, xxhash and
+# hypothesis, newer releases ship compiled modules that Windows Smart App Control blocks.
 fastapi
 uvicorn
-psycopg[binary]==3.3.4  # 3.3.8 is blocked by Windows Smart App Control on this machine
-# Same versions as jobsearch: newer builds of the compiled ones may be blocked by Smart App Control.
+psycopg[binary]==3.3.4 
 langgraph==1.2.12
 langgraph-checkpoint-postgres==3.1.0
 ormsgpack==1.12.2
@@ -11,3 +12,4 @@ langchain-google-genai==4.5.0
 google-genai==3.2.0
 python-dotenv==1.2.2
 pytest==9.2.0
+hypothesis==6.155.7
