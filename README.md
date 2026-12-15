@@ -14,7 +14,7 @@ What it does:
 
 - A guest scans a QR code in the house and asks a question on Telegram, in any language.
 - The system drafts a reply from that house's own notes (RAG) and translates both the question and the draft into Greek for the host.
-- The host approves, rejects, or replies with their own text in Greek. A Greek edit is translated into the guest's language and comes back to the host for a second approval.
+- The host approves, replies with their own text in Greek, or hands the question off ("I'll reply myself"). A Greek edit is translated into the guest's language and comes back to the host for a second approval. A handoff sends the guest a fixed note in their language and keeps the message open, so the host can reply later the same way.
 - **Nothing reaches the guest until the host has seen the exact text being sent.**
 
 ## How it works
@@ -100,7 +100,7 @@ translation.py     translation for the host and of host edits
 guards.py          deterministic check for links, prices and phone numbers not in the notes
 ingest.py          splits data/house-*.md by section, embeds, stores in `chunks`
 guest_bot.py       Telegram bot for guests: /start deep link per house, questions, reply delivery
-host_bot.py        Telegram bot for the host: notifications, approve/reject buttons, edit by reply
+host_bot.py        Telegram bot for the host: notifications, approve/handoff buttons, edit by reply
 crash.py           crash points for the recovery tests
 db/                schema.sql and numbered migrations
 data/              fictional house notes

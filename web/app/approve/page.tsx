@@ -69,7 +69,7 @@ export default function ApprovePage() {
     return () => clearInterval(timer);
   }, [load]);
 
-  async function decide(item: Pending, choice: "approve" | "reject") {
+  async function decide(item: Pending, choice: "approve" | "handoff") {
     const text = edits[item.id];
     const edited = choice === "approve" && text !== undefined && text !== startText(item);
     const payload = {
@@ -119,7 +119,7 @@ export default function ApprovePage() {
         <span className="text-sm text-stone-500">{items.length} pending</span>
       </div>
       <p className="mt-1 text-sm text-stone-500">
-        Approve the draft as it is, change the text and send your version, or reject it.
+        Approve the draft as it is, change the text and send your version, or hand it off: the guest is told you will reply yourself, and you answer later from Telegram.
       </p>
 
       {loadError && <p className="mt-6 text-sm text-red-700">{loadError}</p>}
@@ -222,11 +222,11 @@ export default function ApprovePage() {
                   {changed ? "Send my version" : "Approve"}
                 </button>
                 <button
-                  onClick={() => decide(item, "reject")}
+                  onClick={() => decide(item, "handoff")}
                   disabled={busy === item.id}
                   className="rounded-md border border-stone-300 px-4 py-2 text-sm font-medium disabled:opacity-50"
                 >
-                  Reject
+                  I'll reply myself
                 </button>
                 {changed && (
                   <button

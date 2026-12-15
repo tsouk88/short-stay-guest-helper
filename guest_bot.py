@@ -1,6 +1,6 @@
 import psycopg ,requests
 from dotenv import load_dotenv
-from guest_texts import choose_language
+from guest_texts import choose_language , text_for
 import os , time
 
 load_dotenv()
@@ -18,6 +18,20 @@ while True:
     try:
         with psycopg.connect(os.getenv("DB_URL")) as conn:
             while True:
+                rows=conn.execute("SELECT id , sender_ref , guest_language from messages WHERE channel='telegram' and handoff_note_delivered_at is NULL and handoff_at IS NOT NULL ORDER BY created_at").fetchall()
+                conn.commit()
+                for row in rows:
+                    msg_id , sender_ref , guest_language = row
+                    try:
+                        reply=telegram("sendMessage" , {"chat_id": sender_ref, "text": text_for(guest_language, "handoff")} ).json()
+                        if reply["ok"]:
+                            conn.execute(" UPDATE messages SET handoff_note_delivered_at = now() WHERE id = %s" , (msg_id,))
+                            conn.commit()
+                        else:
+                            print(reply["description"])
+                    except requests.RequestException as e:
+                        hide=str(e).replace(token, "***")
+                        print(hide, type(e).__name__)       
                 rows=conn.execute("SELECT id , sender_ref , reply_text from messages WHERE status='sent' and channel='telegram' and delivered_at is NULL and reply_text IS NOT NULL ORDER BY created_at").fetchall()
                 conn.commit()
                 for row in rows:

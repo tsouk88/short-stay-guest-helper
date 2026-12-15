@@ -13,5 +13,5 @@ def test_no_letters_is_ignored(msg):
     assert junk_handler(msg) == {"ignored": True}
 
 @given(msg=st.text(alphabet=st.characters(categories=["P", "S"]), min_size=41))
-def test_big_words(msg):
+def test_long_symbols_without_spaces_is_ignored(msg):
     assert junk_handler(msg) == {"ignored": True}

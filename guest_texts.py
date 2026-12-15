@@ -47,12 +47,23 @@ TEXTS = {
         "no": "Noe gikk galt. Prøv igjen senere.",
         "sv": "Något gick fel. Försök igen senare.",
     },
+    "handoff": {
+        "en": "Thanks for your message. Your host will reply to you personally soon.",
+        "el": "Ευχαριστούμε για το μήνυμά σας. Ο οικοδεσπότης θα σας απαντήσει προσωπικά σύντομα.",
+        "tr": "Mesajınız için teşekkürler. Ev sahibiniz size kısa süre içinde kişisel olarak yanıt verecek.",
+        "nb": "Takk for meldingen. Verten din svarer deg personlig snart.",
+        "no": "Takk for meldingen. Verten din svarer deg personlig snart.",
+        "sv": "Tack för ditt meddelande. Din värd svarar dig personligen snart.",
+    },
 }
 
-def choose_language(msg , reason):
-    lang=msg["message"]["from"].get("language_code")
-    if lang:
-        finish=lang[:2]
+def text_for(code , reason):
+    if code:
+        finish=code[:2].lower()
         if finish in TEXTS[reason]: 
             return TEXTS[reason][finish]
     return TEXTS[reason]["en"]
+    
+def choose_language(msg , reason):
+    lang=msg["message"]["from"].get("language_code")
+    return text_for(lang , reason)

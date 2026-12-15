@@ -17,7 +17,7 @@ class Message(BaseModel):
 
 class Decision(BaseModel):
     id: UUID
-    decision: Literal['approve' , 'edit' , 'reject'] 
+    decision: Literal['approve' , 'edit' , 'handoff'] 
     edited_body: str | None=None
 
 app=FastAPI()
@@ -58,12 +58,17 @@ def handler(input:Message):
 def decide(input:Decision):
     if input.decision == 'edit' and (not input.edited_body or not input.edited_body.strip()):
         raise HTTPException(status_code=422, detail="edited_body is required when decision is edit")
-    if input.decision == 'reject':
-        new_status ='rejected'
+    if input.decision == 'handoff':
+        new_status ='handoff'
+        allowed=['awaiting_approval']
+    elif input.decision=='edit':
+        new_status='approved'
+        allowed=['handoff' , 'awaiting_approval']
     else:
         new_status='approved'
+        allowed=['awaiting_approval']
     with psycopg.connect(DB_URL) as conn:
-        row=conn.execute("UPDATE messages SET status=%s , decision=%s , edited_body=%s , attempts =0 WHERE id=%s AND status='awaiting_approval' RETURNING id" , (new_status , input.decision , input.edited_body , input.id),).fetchone()
+        row=conn.execute("UPDATE messages SET status=%s , decision=%s , edited_body=%s , attempts =0 , handoff_at = CASE WHEN %s = 'handoff' THEN now() ELSE handoff_at END WHERE id=%s AND status=ANY(%s) RETURNING id" , (new_status , input.decision , input.edited_body,input.decision , input.id , allowed),).fetchone()
         conn.commit()
     if row is None:
         raise HTTPException(status_code=409)
