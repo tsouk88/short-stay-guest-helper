@@ -4,6 +4,8 @@ A multilingual assistant that drafts replies to guest messages for a holiday ren
 
 **[▶ Demo video (46s)](docs/demo.mp4)**
 
+*Recorded before the Reject button became "I'll reply myself" (handoff). The rest of the flow is the same.*
+
 ## The problem
 
 On Chios, many guests are Turkish visitors who come over on the ferry from Çeşme. A small host usually speaks Greek and some English, not Turkish, and answers the same questions again and again: check-in time, Wi-Fi, parking, the nearest beach.
