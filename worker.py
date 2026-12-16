@@ -12,15 +12,26 @@ DB_URL = os.getenv("DB_URL")
 
 def claim_one(conn):
     conn.execute("UPDATE messages SET status = 'failed' where status IN ('running' , 'sending')  AND claimed_at < now() - interval '2 minutes' AND attempts >=3")
-    row = conn.execute("SELECT id , decision , edited_body , host_mode FROM messages WHERE status='received' AND claimed_at is NULL OR status IN ('running' , 'sending') AND claimed_at <  now() - interval '2 minutes' " 
-    "OR status='approved' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED").fetchone()
+    row = conn.execute("""SELECT id , decision , edited_body , host_mode , status , channel , sender_ref FROM messages m WHERE status='received' AND (m.channel <> 'telegram' OR NOT EXISTS (SELECT 1 FROM messages n
+    WHERE n.channel = m.channel AND n.sender_ref = m.sender_ref AND n.status = 'received' AND n.created_at > now() - interval '20 seconds')) AND claimed_at is NULL OR status IN ('running' , 'sending') 
+    AND claimed_at <  now() - interval '2 minutes' OR status='approved' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED""").fetchone()
     if row is None:
         conn.commit()
         return None
     message_id=row[0]
+    if row[4] == 'received' and row[5] == 'telegram':
+        msgs=conn.execute("SELECT id , body FROM messages WHERE channel='telegram' AND sender_ref=%s AND status='received' ORDER BY created_at FOR UPDATE",(row[6],) ).fetchall()
+        others = []
+        for m in msgs:
+            if m[0] != message_id:
+                others.append(m[0])
+        if len(msgs) > 1:
+            body="\n".join([m[1] for m in msgs])
+            conn.execute("UPDATE messages SET body = %s where id=%s" , (body , message_id))
+            conn.execute("UPDATE messages SET status = 'merged' where id=ANY(%s)" , (others,))
     conn.execute("UPDATE messages SET status = 'running', possible_duplicate= possible_duplicate OR (status='sending') , claimed_at = now() , attempts = attempts + 1 WHERE id =%s" , (message_id,),)
     conn.commit()
-    return row
+    return row[:4]
 
 
      

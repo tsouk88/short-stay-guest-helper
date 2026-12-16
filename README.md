@@ -60,6 +60,10 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 - Crash points (`crash.py`) were placed before and after the model call, before and after the send, and inside the edit translation. Each was run to check what happens on restart: no lost message, no second model call where it can be avoided, and a `possible_duplicate` flag where a duplicate send cannot be ruled out.
 - Bot delivery is at-least-once: `notified_at` and `delivered_at` are set only after Telegram confirms the send.
 
+**Several short messages in a row**
+- Guests often split one question over several messages. The API stores each one immediately, and the worker waits until a Telegram guest has been quiet for 20 seconds before it claims anything from them.
+- It then joins the waiting messages into the oldest row and marks the others `merged`, in the same transaction as the claim. The host gets one notification and one draft. The merged rows are kept, so a retried message is still recognised as a duplicate.
+
 **Grounding**
 - Retrieval uses pgvector with a hard `property_id` filter, so a guest in one house never gets another house's notes.
 - The prompt only allows facts that are written in the notes. For anything else the draft names the topic and says the host will follow up.
