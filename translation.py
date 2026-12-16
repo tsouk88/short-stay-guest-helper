@@ -14,9 +14,11 @@ llm= init_chat_model(
 
 chain = llm|StrOutputParser()
 
-class OwnerView(BaseModel):
+class GuestView(BaseModel):
     guest_language: str = Field( description="Return the language's code ISO 639-1 code , Greek written in Latin letters (Greeklish) is Greek: return el , few examples:  en , el , tr etc")
     guest_message_el: str =Field(description="Translate guest's message in Greek . if message is in greek or greeklish keep it as it is")
+
+class OwnerView(GuestView):
     draft_el: str =Field(description="Translate the draft from whatever language into Greek same numbers , same time , addresses etc . do not add or remove anything . do not try to fix or make anything better")
 
 def owner_translation(question , draft):
@@ -29,6 +31,15 @@ def owner_translation(question , draft):
                 {draft}
                 </draft>   """
     model=llm.with_structured_output(OwnerView)
+    response=model.invoke([("system" , system ) , ("human", human)])
+    return response 
+
+def question_translation(question):
+    system="You translate for a Greek host . Fill the fields"
+    human= f"""<guest_message>
+                    {question}
+                    </guest_message>   """
+    model=llm.with_structured_output(GuestView)
     response=model.invoke([("system" , system ) , ("human", human)])
     return response 
 

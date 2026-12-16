@@ -18,16 +18,19 @@ while True:
     try:
         with psycopg.connect(os.getenv("DB_URL")) as conn:
             while True:
-                rows=conn.execute("SELECT id , property_id , decision ,COALESCE(body_el , body) , COALESCE(draft_el,draft) FROM messages WHERE status='awaiting_approval' AND notified_at is NULL ORDER BY created_at").fetchall()
+                rows=conn.execute("SELECT id , property_id ,host_mode ,decision ,COALESCE(body_el , body) , COALESCE(draft_el,draft) FROM messages WHERE status='awaiting_approval' AND notified_at is NULL ORDER BY created_at").fetchall()
                 conn.commit()
                 for row in rows:
-                    message_id , property_id , decision , body ,draft = row
+                    message_id , property_id , host_mode ,decision , body ,draft = row
                     keyboard = { "inline_keyboard": [
                                     [ {"text": "✅ Έγκριση", "callback_data": f"approve:{message_id}"}, {"text": "🙋 Θα απαντήσω εγώ", "callback_data": f"handoff:{message_id}"} ]
                                         ]
                                     }
                     if decision == "edit":
-                        text=f"✏️Η διόρθωσή σου, μεταφρασμένη. Εγκρίνεις για αποστολή;\n🏠{property_id}\n❓Guest: {body}\n✍️ Απάντηση: {draft}"
+                        text=f"✏️Το κείμενό σου, μεταφρασμένο. Εγκρίνεις για αποστολή;\n🏠{property_id}\n❓Guest: {body}\n✍️ Απάντηση: {draft}"
+                    elif host_mode:
+                        text=f"🏠{property_id}\n❓Guest: {body}\n✍️ Κάνε reply εδώ για να απαντήσεις."
+                        keyboard= {"inline_keyboard": []}
                     else:
                         text=f"🏠{property_id}\n❓ Guest: {body}\n✍️ Απάντηση: {draft}"
                     try:
@@ -47,18 +50,24 @@ while True:
                         if "callback_query" in m:
                             if str(m["callback_query"]["from"]["id"]) == chat_id:
                                 dec , msgid = m["callback_query"]["data"].split(":")
-                                try:
-                                    sent=requests.post(API, json={"id" : msgid , "decision": dec , "edited_body" : None} , timeout=10)
-                                    if sent.status_code == 200:
-                                        reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : "Καταχωρήθηκε"})
-                                        clear=telegram("editMessageText" , {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\nΚαταχωρήθηκε\n{DECISION_LABELS[dec]}"})
-                                    elif sent.status_code == 409:
-                                        reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : "Έχει ήδη καταχωρηθεί"})
-                                        clear=telegram("editMessageText", {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\n Έχει ήδη καταχωρηθεί "})
-                                    else:
-                                        print(sent.status_code)
-                                except  requests.ConnectionError as e:
-                                    reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"] , "text" : "Δεν πέρασε δοκίμασε ξανα"} )
+                                if dec == "resume":
+                                    conn.execute("UPDATE telegram_chats SET host_until=NULL WHERE chat_id::text = (SELECT sender_ref FROM messages WHERE id = %s)" , (msgid,))
+                                    conn.commit()
+                                    reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : "Συνεχίζει ο βοηθός"})
+                                    clear=telegram("editMessageText" , {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\n🤖 Συνεχίζει ο βοηθός"})                                
+                                else:
+                                    try:
+                                        sent=requests.post(API, json={"id" : msgid , "decision": dec , "edited_body" : None} , timeout=10)
+                                        if sent.status_code == 200:
+                                            reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : "Καταχωρήθηκε"})
+                                            clear=telegram("editMessageText" , {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\nΚαταχωρήθηκε\n{DECISION_LABELS[dec]}"})
+                                        elif sent.status_code == 409:
+                                            reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : "Έχει ήδη καταχωρηθεί"})
+                                            clear=telegram("editMessageText", {"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\n Έχει ήδη καταχωρηθεί "})
+                                        else:
+                                            print(sent.status_code)
+                                    except  requests.ConnectionError as e:
+                                        reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"] , "text" : "Δεν πέρασε δοκίμασε ξανα"} )
                         elif "message" in m:
                             if str(m["message"]["from"]["id"]) == chat_id:
                                 if "reply_to_message" in m["message"]:
@@ -66,7 +75,7 @@ while True:
                                     if hosttext is None:
                                         telecall=telegram("sendMessage" ,{"chat_id": chat_id , "text": "Στείλε τη διόρθωση ως κείμενο." } )
                                     else:
-                                        found=conn.execute("SELECT id FROM messages WHERE telegram_msgid= %s" ,(m["message"]["reply_to_message"]["message_id"],) ).fetchone()
+                                        found=conn.execute("SELECT id , handoff_at , host_mode FROM messages WHERE telegram_msgid= %s" ,(m["message"]["reply_to_message"]["message_id"],) ).fetchone()
                                         conn.commit()
                                         if not found:
                                             telecall=telegram("sendMessage" , {"chat_id": chat_id , "text": "Αυτή η ειδοποίηση δεν είναι πια ενεργή." })
@@ -74,7 +83,13 @@ while True:
                                             try:
                                                 apicall=requests.post(API , json={"id": str(found[0]), "decision": "edit" , "edited_body": hosttext} ,timeout=10)
                                                 if apicall.status_code == 200:
-                                                    telecall=telegram("sendMessage" ,{"chat_id": chat_id , "text": f"{hosttext}\nΗ διορθωση καταχωρήθηκε" })
+                                                    keyboard = {"inline_keyboard": []}
+                                                    if found[1] or found[2]:
+                                                        keyboard = { "inline_keyboard": [
+                                                                        [ {"text": "🤖 Συνεχίζει ο βοηθός" , "callback_data": f"resume:{found[0]}"}]
+                                                                            ]
+                                                                            }
+                                                    telecall=telegram("sendMessage" ,{"chat_id": chat_id , "text": f"{hosttext}\nΗ απάντηση:"  , "reply_markup": keyboard})
                                                     clear=telegram("editMessageText" ,{"chat_id": chat_id , "message_id": m["message"]["reply_to_message"]["message_id"] , "text": f"{m["message"]["reply_to_message"]["text"]}\n✏️ Διορθώθηκε"})
                                                 elif apicall.status_code == 409:
                                                     telecall=telegram("sendMessage" ,{"chat_id": chat_id , "text": "Το μήνυμα έχει ήδη αποφασιστεί" })

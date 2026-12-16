@@ -9,7 +9,7 @@ DB_URL = "postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
 
 def claim_one(conn):
     conn.execute("UPDATE messages SET status = 'failed' where status IN ('running' , 'sending')  AND claimed_at < now() - interval '2 minutes' AND attempts >=3")
-    row = conn.execute("SELECT id , decision , edited_body FROM messages WHERE status='received' AND claimed_at is NULL OR status IN ('running' , 'sending') AND claimed_at <  now() - interval '2 minutes' " 
+    row = conn.execute("SELECT id , decision , edited_body , host_mode FROM messages WHERE status='received' AND claimed_at is NULL OR status IN ('running' , 'sending') AND claimed_at <  now() - interval '2 minutes' " 
     "OR status='approved' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED").fetchone()
     if row is None:
         conn.commit()
@@ -33,11 +33,11 @@ while True:
                         print("No work")
                         time.sleep(2)
                     else:
-                        message_id , decision , edited_body = job
+                        message_id , decision , edited_body , host_mode = job
                         config={"configurable": {"thread_id": str(message_id)}}
                         try:
                             if decision is None:                        
-                                result = agent.invoke({"message_id": str(message_id)} , config )
+                                result = agent.invoke({"message_id": str(message_id) , "host_mode": host_mode } , config )
                                 conn.execute("UPDATE messages SET status='awaiting_approval' , off_topic=%s ,draft=%s , checklist=%s, guest_language=%s , body_el=%s , draft_el=%s WHERE id=%s" , (result["off_topic"],result["draft"],result["checklist"],result["guest_language"],result["body_el"],result["draft_el"],message_id),)
                                 conn.commit()
                             else:

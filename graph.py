@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from crash import crash_point
 from retrieval import retrieve
 from guards import find_unknown
-from translation import owner_translation , translate_edit
+from translation import owner_translation , translate_edit , question_translation
 import psycopg
 import os
 import re
@@ -37,6 +37,7 @@ class State(TypedDict):
     checklist: list[str]
     draft_counter: int
     off_topic: bool
+    host_mode: bool
 
 class DraftResult(BaseModel):
     off_topic: bool=Field(description="""its True when the question is asking for something different than staying information, house info  , area info , trip information , greetings , thank you's .  
@@ -137,6 +138,20 @@ def translate_for_owner(state:State):
     result=owner_translation(question[0] , draft)
     return{"draft_el" : result.draft_el , "body_el": result.guest_message_el , "guest_language": result.guest_language}
 
+def translate_question(state:State):
+    with psycopg.connect(DB_URL) as conn:
+        question  =conn.execute("SELECT body FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
+    if is_greek(question[0]):
+        return {"body_el": question[0] , "guest_language": "el" , "draft": None , "draft_el": None , "checklist": [] , "off_topic": False }
+    else:
+        transl=question_translation(question[0])
+        return {"body_el": transl.guest_message_el , "guest_language" : transl.guest_language , "draft": None , "draft_el": None , "checklist": [] , "off_topic": False }
+
+def route_start(state:State):
+    if state.get("host_mode"):
+        return "translate_question"
+    else:
+        return "retrieve_context"
 
 def wait_for_approval(state:State):
     approved= interrupt(state["draft"])
@@ -182,8 +197,10 @@ graph.add_node("retrieve_context" , retrieve_context)
 graph.add_node("translate_for_owner" , translate_for_owner)
 graph.add_node("translate_edit" , edit_translation)
 graph.add_node("check_draft" , check_draft)
+graph.add_node("translate_question" , translate_question)
 
-graph.add_edge(START , "retrieve_context")
+graph.add_conditional_edges(START , route_start)
+graph.add_edge("translate_question" , "wait_for_approval")
 graph.add_edge("retrieve_context" , "generate_draft")
 graph.add_edge("generate_draft" , "check_draft")
 graph.add_conditional_edges("check_draft" , route_after_check )

@@ -17,6 +17,7 @@ What it does:
 - A guest scans a QR code in the house and asks a question on Telegram, in any language.
 - The system drafts a reply from that house's own notes (RAG) and translates both the question and the draft into Greek for the host.
 - The host approves, replies with their own text in Greek, or hands the question off ("I'll reply myself"). A Greek edit is translated into the guest's language and comes back to the host for a second approval. A handoff sends the guest a fixed note in their language and keeps the message open, so the host can reply later the same way.
+- After a handoff the conversation belongs to the host: the guest's next messages arrive translated, without a draft, until the host hands it back with one button or two hours pass.
 - **Nothing reaches the guest until the host has seen the exact text being sent.**
 
 ## How it works
@@ -35,6 +36,9 @@ Guest (Telegram)                                              Host (Telegram)
 The LangGraph flow for one message:
 
 ```
+START ─(host has the conversation)─► translate_question ──► wait_for_approval
+  │
+  ▼
 retrieve_context → generate_draft → check_draft ─(unknown link/price/phone, first try)─► generate_draft
                                          │
                                          ▼
@@ -46,7 +50,7 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 
 - **Postgres is the single source of truth.** API, worker and both bots are separate processes that only talk through the `messages` table (an outbox). The worker is the only owner of the graph; the API and the bots never call the model.
 - **The graph pauses at a LangGraph `interrupt` with a Postgres checkpointer.** A message can wait hours for the host, and the worker resumes it from a different process with `Command(resume=...)`.
-- **Decisions go through one endpoint.** Buttons in Telegram and the local web page both call `POST /decision`, which uses a single `UPDATE ... WHERE status='awaiting_approval' RETURNING id`. A double click, or a web and Telegram decision racing each other, gets a 409 instead of two sends.
+- **Decisions go through one endpoint.** Buttons in Telegram and the local web page both call `POST /decision`, which changes the status with a single conditional `UPDATE ... WHERE status = ANY(allowed) RETURNING ...`. A double click, or a web and Telegram decision racing each other, gets a 409 instead of two sends.
 - **Telegram uses polling only** (`getUpdates`), so the machine needs no open inbound port.
 
 ## Design decisions
@@ -60,6 +64,10 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 - Retrieval uses pgvector with a hard `property_id` filter, so a guest in one house never gets another house's notes.
 - The prompt only allows facts that are written in the notes. For anything else the draft names the topic and says the host will follow up.
 - A deterministic check (`guards.py`) compares links, prices and phone numbers in the draft against the notes. If the draft contains one that is not in the notes, it is regenerated once with that item to avoid; if it still appears, it is flagged on the web approval page.
+
+**When the host takes over**
+- `telegram_chats.host_until` says until when the host has the conversation. A handoff, and each reply in that conversation, sets it to two hours from now; the "assistant continues" button clears it. The time limit is there for when the host forgets to press the button.
+- `POST /message` stores the result as a `host_mode` boolean on the message. A conditional edge at the start of the graph reads it and skips retrieval, drafting and checking, so the only model call before the host sees the message is the translation of the question. A message in Greek script needs none.
 
 **Translation for the host**
 - The host reads a back-translation of the exact draft that would be sent, not a separate Greek answer.
@@ -119,7 +127,7 @@ docker compose up -d                       # Postgres + pgvector on 127.0.0.1:54
 
 # apply the schema, then the migrations in order
 docker compose exec -T postgres psql -U airbnb -d airbnb < db/schema.sql
-# ...then db/002_*.sql to db/013_*.sql, the same way
+# ...then db/002_*.sql to db/015_*.sql, the same way
 
 python -m venv .venv
 .venv\Scripts\activate                     # Windows

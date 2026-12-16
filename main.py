@@ -45,9 +45,13 @@ def handler(input:Message):
         dailycount=conn.execute("SELECT COUNT(*) from messages where property_id= %s AND created_at > now() - interval '1 day'", (input.property_id,)).fetchone()
         if dailycount[0] >= DAILY_CAP:
             raise HTTPException(status_code=429 , detail="Too many daily messages")
-        row=conn.execute("INSERT into messages (external_id ,  sender_ref , channel , property_id , body)" 
-        "VALUES (%s , %s  , %s , %s , %s ) " 
-        "ON CONFLICT (channel, external_id) DO NOTHING RETURNING id" , (input.id, input.name,  input.channel , input.property_id, input.message)).fetchone()
+        checkhost=conn.execute("SELECT host_until > now() FROM telegram_chats WHERE chat_id::text = %s" , (input.name,)).fetchone()
+        host_mode= False
+        if checkhost and checkhost[0] is True:
+            host_mode=True
+        row=conn.execute("INSERT into messages (external_id ,  sender_ref , channel , property_id , body , host_mode)" 
+        "VALUES (%s , %s  , %s , %s , %s , %s) " 
+        "ON CONFLICT (channel, external_id) DO NOTHING RETURNING id" , (input.id, input.name,  input.channel , input.property_id, input.message , host_mode)).fetchone()
         conn.commit()
         if row is None:
             row = conn.execute("SELECT id FROM messages WHERE channel = %s AND external_id = %s",
@@ -68,10 +72,14 @@ def decide(input:Decision):
         new_status='approved'
         allowed=['awaiting_approval']
     with psycopg.connect(DB_URL) as conn:
-        row=conn.execute("UPDATE messages SET status=%s , decision=%s , edited_body=%s , attempts =0 , handoff_at = CASE WHEN %s = 'handoff' THEN now() ELSE handoff_at END WHERE id=%s AND status=ANY(%s) RETURNING id" , (new_status , input.decision , input.edited_body,input.decision , input.id , allowed),).fetchone()
+        row=conn.execute("UPDATE messages SET status=%s , decision=%s , edited_body=%s , attempts =0 , handoff_at = CASE WHEN %s = 'handoff' THEN now() ELSE handoff_at END WHERE id=%s AND status=ANY(%s) RETURNING id , sender_ref , handoff_at , host_mode" , (new_status , input.decision , input.edited_body,input.decision , input.id , allowed),).fetchone()
+        if row is None:
+            raise HTTPException(status_code=409)
+        msg_id , sender , handoff_at , host_mode = row
+        if input.decision == 'handoff' or (input.decision == 'edit' and (handoff_at or host_mode)):
+            conn.execute("UPDATE telegram_chats SET host_until = now() + interval '2 hour' WHERE chat_id::text=%s" , (sender,))
         conn.commit()
-    if row is None:
-        raise HTTPException(status_code=409)
+    
     return {"Decision" : "Completed"}
 
 @app.get("/messages")
