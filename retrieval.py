@@ -3,8 +3,8 @@ import os
 import psycopg
 from dotenv import load_dotenv
 
-DB_URL="postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
 load_dotenv()
+DB_URL=os.getenv("DB_URL")
 
 embedder = GoogleGenerativeAIEmbeddings(
     model="gemini-embedding-2",

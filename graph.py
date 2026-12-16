@@ -12,10 +12,8 @@ import psycopg
 import os
 import re
 
-
-DB_URL ="postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
-
 load_dotenv()
+DB_URL =os.getenv("DB_URL")
 
 llm = init_chat_model(
             model="google_genai:gemini-3.5-flash",

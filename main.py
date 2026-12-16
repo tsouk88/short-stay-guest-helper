@@ -2,9 +2,12 @@ from fastapi import FastAPI , HTTPException
 from pydantic import BaseModel , Field
 from typing import Literal
 from uuid import UUID
-import psycopg
+import psycopg , os 
+from dotenv import load_dotenv
 
-DB_URL ="postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
+load_dotenv()
+
+DB_URL =os.getenv("DB_URL")
 DAILY_CAP=100
 HOURLY_CAP=20
 

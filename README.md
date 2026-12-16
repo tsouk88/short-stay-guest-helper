@@ -120,27 +120,9 @@ evals_*.py         evaluation runners and cases
 
 ## Running locally
 
-Requires Docker, Python 3.12+, a Gemini API key and two Telegram bots made with @BotFather.
+Requires Docker, a Gemini API key and two Telegram bots made with @BotFather.
 
-```bash
-docker compose up -d                       # Postgres + pgvector on 127.0.0.1:5432
-
-# apply the schema, then the migrations in order
-docker compose exec -T postgres psql -U airbnb -d airbnb < db/schema.sql
-# ...then db/002_*.sql to db/015_*.sql, the same way
-
-python -m venv .venv
-.venv\Scripts\activate                     # Windows
-pip install -r requirements.txt
-
-python ingest.py                           # embeds data/house-*.md
-uvicorn main:app --reload                  # API on 127.0.0.1:8000
-python worker.py
-python host_bot.py
-python guest_bot.py
-```
-
-`.env` (not committed):
+1. Create `.env` in the project root (not committed):
 
 ```
 GEMINI_API_KEY=...
@@ -150,9 +132,30 @@ TELEGRAM_GUEST_BOT_TOKEN=...
 DB_URL=postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb
 ```
 
+2. First time only: create the tables and embed the house notes (bash; on Windows use Git Bash).
+
+```bash
+docker compose up -d --wait postgres
+for f in db/schema.sql db/0*.sql; do
+  docker compose exec -T postgres psql -U airbnb -d airbnb < "$f"
+done
+docker compose build
+docker compose run --rm worker python ingest.py    # embeds data/house-*.md
+```
+
+3. Start everything: Postgres, API, worker, both bots and the web page.
+
+```bash
+docker compose up -d --build
+```
+
+The web form is on http://127.0.0.1:3000 and the approval page on http://127.0.0.1:3000/approve.
+
+For development, each Python process can also run from a virtual environment (`uvicorn main:app --reload`, `python worker.py`, `python host_bot.py`, `python guest_bot.py`). Stop its container first: Telegram allows only one process per bot to poll for messages.
+
 Guests start with `https://t.me/<guest_bot>?start=house-1`, which is the link inside the QR code for that house.
 
-The database password in `docker-compose.yml` is a throwaway for local use, and the port is bound to localhost.
+The database password in `docker-compose.yml` is a throwaway for local use, and all published ports are bound to localhost.
 
 ## Status and next steps
 
@@ -161,8 +164,7 @@ The full loop works end to end on Telegram: guest question → draft → host ap
 Next:
 - calibrate the judge against human labels;
 - classify messages, then run auto-send in shadow mode for categories fully answered by the notes (exceptions, money, complaints and emergencies always go to the host);
-- expose my restaurant-menu RAG project as an MCP tool for food questions;
-- run all processes under Docker Compose.
+- expose my restaurant-menu RAG project as an MCP tool for food questions.
 
 ## License
 

@@ -6,7 +6,7 @@ import os , time
 load_dotenv()
 token=os.getenv("TELEGRAM_GUEST_BOT_TOKEN")
 TELEGRAM = f"https://api.telegram.org/bot{token}"
-API="http://127.0.0.1:8000/message"
+API=os.getenv("API_URL" , "http://127.0.0.1:8000") + "/message"
 
 def telegram(method , payload):
     return requests.post(f"{TELEGRAM}/{method}" , json=payload , timeout=10)

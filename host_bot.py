@@ -5,7 +5,7 @@ import os , time
 load_dotenv()
 token=os.getenv("TELEGRAM_HOST_BOT_TOKEN")
 chat_id=os.getenv("TELEGRAM_HOST_CHAT_ID")
-API="http://127.0.0.1:8000/decision"
+API=os.getenv("API_URL" , "http://127.0.0.1:8000") + "/decision"
 TELEGRAM = f"https://api.telegram.org/bot{token}"
 
 def telegram(method , payload):

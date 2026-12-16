@@ -2,6 +2,7 @@
 # hypothesis, newer releases ship compiled modules that Windows Smart App Control blocks.
 fastapi
 uvicorn
+requests==2.34.2
 psycopg[binary]==3.3.4 
 langgraph==1.2.12
 langgraph-checkpoint-postgres==3.1.0

@@ -19,6 +19,57 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  api:
+    build: .
+    image: airbnb
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_URL: postgresql://airbnb:airbnb@postgres:5432/airbnb
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+  worker:
+    image: airbnb
+    command: python worker.py
+    env_file: .env
+    environment:
+      DB_URL: postgresql://airbnb:airbnb@postgres:5432/airbnb
+    depends_on:
+      postgres:
+        condition: service_healthy
+  host_bot:
+    image: airbnb
+    command: python host_bot.py
+    env_file: .env
+    environment:
+      DB_URL: postgresql://airbnb:airbnb@postgres:5432/airbnb
+      API_URL: http://api:8000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+  guest_bot:
+    image: airbnb
+    command: python guest_bot.py
+    env_file: .env
+    environment:
+      DB_URL: postgresql://airbnb:airbnb@postgres:5432/airbnb
+      API_URL: http://api:8000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_started
 
 volumes:
   postgres_data:

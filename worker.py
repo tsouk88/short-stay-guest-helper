@@ -2,9 +2,12 @@ from graph import graph
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command 
 from crash import crash_point
-import psycopg
+import psycopg , os
+from dotenv import load_dotenv
 import time
-DB_URL = "postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb"
+
+load_dotenv()
+DB_URL = os.getenv("DB_URL")
 
 
 def claim_one(conn):
