@@ -35,10 +35,10 @@ while True:
                     except requests.RequestException as e:
                         hide=str(e).replace(token, "***")
                         print(hide, type(e).__mro__)
-                rows=conn.execute("SELECT id , property_id ,host_mode ,decision ,COALESCE(body_el , body) , COALESCE(draft_el,draft) FROM messages WHERE status='awaiting_approval' AND notified_at is NULL ORDER BY created_at").fetchall()
+                rows=conn.execute("SELECT id , property_id ,host_mode ,decision , off_topic , checklist ,COALESCE(body_el , body) , COALESCE(draft_el,draft) FROM messages WHERE status='awaiting_approval' AND notified_at is NULL ORDER BY created_at").fetchall()
                 conn.commit()
                 for row in rows:
-                    message_id , property_id , host_mode ,decision , body ,draft = row
+                    message_id , property_id , host_mode ,decision ,off_topic , checklist, body ,draft = row
                     keyboard = { "inline_keyboard": [
                                     [ {"text": "✅ Έγκριση", "callback_data": f"approve:{message_id}"}, {"text": "🙋 Θα απαντήσω εγώ", "callback_data": f"handoff:{message_id}"} ]
                                         ]
@@ -50,6 +50,10 @@ while True:
                         keyboard= {"inline_keyboard": []}
                     else:
                         text=f"🏠{property_id}\n❓ Guest: {body}\n✍️ Απάντηση: {draft}"
+                        if off_topic:
+                            text="🚫 Μοιάζει άσχετο με τη διαμονή\n" + text
+                        if checklist:
+                            text=f"⚠️ Δεν υπάρχει στις σημειώσεις:{", ".join(checklist)}\n" + text
                     try:
                         data= telegram("sendMessage", {"chat_id": chat_id , "text": text , "reply_markup": keyboard })
                         check=data.json()
