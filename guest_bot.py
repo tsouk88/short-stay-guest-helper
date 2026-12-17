@@ -48,6 +48,9 @@ while True:
                         print(hide, type(e).__name__)       
                 try :
                     info=telegram("getUpdates" , {"offset" : offset}).json()
+                    if not info["ok"]:
+                        print(info["description"])
+                        info={"result": []}
                     for m in info["result"]:
                         if "message" in m:
                             text=m["message"].get("text")

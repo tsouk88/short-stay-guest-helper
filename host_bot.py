@@ -46,6 +46,9 @@ while True:
                         print(hide, type(e).__mro__)
                 try:
                     info=telegram("getUpdates" , {"offset" : offset}).json()
+                    if not info["ok"]:
+                        print(info["description"])
+                        info={"result": []}
                     for m in info["result"]:
                         if "callback_query" in m:
                             if str(m["callback_query"]["from"]["id"]) == chat_id:
