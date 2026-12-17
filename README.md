@@ -58,6 +58,7 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 **Delivery and crashes**
 - Messages are claimed with `FOR UPDATE SKIP LOCKED` and a 2-minute lease; a crashed worker's row is picked up again, and fails after 3 attempts.
 - Crash points (`crash.py`) were placed before and after the model call, before and after the send, and inside the edit translation. Each was run to check what happens on restart: no lost message, no second model call where it can be avoided, and a `possible_duplicate` flag where a duplicate send cannot be ruled out.
+- An unexpected crash in the worker or either bot is saved with its traceback in the `errors` table, and the host bot sends the last lines to Telegram. The same error from the same service is recorded at most once every 10 minutes: in a test where the guest bot crashed and restarted 9 times, one alert was sent. If the host bot itself is down, the alert goes out when it is back; if Postgres is down, nothing is recorded.
 - Bot delivery is at-least-once: `notified_at` and `delivered_at` are set only after Telegram confirms the send.
 
 **Several short messages in a row**
@@ -115,6 +116,7 @@ guards.py          deterministic check for links, prices and phone numbers not i
 ingest.py          splits data/house-*.md by section, embeds, stores in `chunks`
 guest_bot.py       Telegram bot for guests: /start deep link per house, questions, reply delivery
 host_bot.py        Telegram bot for the host: notifications, approve/handoff buttons, edit by reply
+errors.py          saves unexpected crashes to the `errors` table
 crash.py           crash points for the recovery tests
 db/                schema.sql and numbered migrations
 data/              fictional house notes

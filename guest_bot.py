@@ -1,6 +1,7 @@
 import psycopg ,requests
 from dotenv import load_dotenv
 from guest_texts import choose_language , text_for
+from errors import log_error
 import os , time
 
 load_dotenv()
@@ -95,3 +96,6 @@ while True:
     except psycopg.OperationalError as e:
         print(e)
         time.sleep(10)
+    except Exception:
+        log_error("guest_bot")
+        raise

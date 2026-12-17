@@ -1,5 +1,6 @@
 import psycopg ,requests
 from dotenv import load_dotenv
+from errors import log_error
 import os , time
 
 load_dotenv()
@@ -18,6 +19,22 @@ while True:
     try:
         with psycopg.connect(os.getenv("DB_URL")) as conn:
             while True:
+                checkerr=conn.execute("SELECT id , service , error from errors WHERE notified_at IS NULL ORDER BY created_at").fetchall()
+                conn.commit()
+                for err in checkerr:
+                    id , service , error = err
+                    lines=error.strip().splitlines()
+                    tail="\n".join(lines[-5:])
+                    try:
+                        data= telegram("sendMessage", {"chat_id": chat_id , "text": f"⚠️{service} έπεσε :{tail}"}).json()
+                        if data["ok"]:
+                            conn.execute("UPDATE errors SET notified_at = now() WHERE id = %s" , (id,))
+                            conn.commit()
+                        else:
+                            print(data["description"])
+                    except requests.RequestException as e:
+                        hide=str(e).replace(token, "***")
+                        print(hide, type(e).__mro__)
                 rows=conn.execute("SELECT id , property_id ,host_mode ,decision ,COALESCE(body_el , body) , COALESCE(draft_el,draft) FROM messages WHERE status='awaiting_approval' AND notified_at is NULL ORDER BY created_at").fetchall()
                 conn.commit()
                 for row in rows:
@@ -111,3 +128,6 @@ while True:
     except psycopg.OperationalError as e:
         print(e)
         time.sleep(10)
+    except Exception:
+        log_error("host_bot")
+        raise

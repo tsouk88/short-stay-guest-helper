@@ -2,6 +2,7 @@ from graph import graph
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command 
 from crash import crash_point
+from errors import log_error
 import psycopg , os
 from dotenv import load_dotenv
 import time
@@ -72,6 +73,9 @@ while True:
     except psycopg.OperationalError as e:
         print(e)
         time.sleep(10)
+    except Exception:
+        log_error("worker")
+        raise
 
 
         
