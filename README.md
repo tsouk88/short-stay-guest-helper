@@ -2,7 +2,9 @@
 
 A multilingual assistant that drafts replies to guest messages for a holiday rental host, with the host approving every reply before it is sent. Guests write on Telegram in their own language; the host reads and answers in Greek.
 
-**[▶ Demo video (46s)](docs/demo.mp4)**
+
+https://github.com/user-attachments/assets/a5d0e496-0108-4978-b026-c20f3f7dcf1d
+
 
 *Recorded before the Reject button became "I'll reply myself" (handoff). The rest of the flow is the same.*
 
