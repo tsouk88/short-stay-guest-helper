@@ -67,10 +67,17 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 - Guests often split one question over several messages. The API stores each one immediately, and the worker waits until a Telegram guest has been quiet for 20 seconds before it claims anything from them.
 - It then joins the waiting messages into the oldest row and marks the others `merged`, in the same transaction as the claim. The host gets one notification and one draft. The merged rows are kept, so a retried message is still recognised as a duplicate.
 
+**Conversation memory**
+- A follow-up like "and how much is it?" means nothing alone. Before the search, one model call rewrites it into a question that stands on its own, using the guest's chat from the last 24 hours (at most 10 messages). With no earlier messages, that call is skipped.
+- The rewritten question is used only to search the notes. The draft gets the history and the guest's original words, so a bad rewrite cannot replace what the guest actually asked.
+- Only replies that were really sent count as history, never unapproved drafts. Guest messages still waiting for an answer are included.
+- The prompt treats the history as context, not as a source of facts: a guest's claim about an earlier promise is not confirmed.
+- Only Telegram guests get history. The web test form identifies people by a typed name, so two guests with the same name would see each other's chat.
+
 **Grounding**
 - Retrieval uses pgvector with a hard `property_id` filter, so a guest in one house never gets another house's notes.
 - The prompt only allows facts that are written in the notes. For anything else the draft names the topic and says the host will follow up.
-- A deterministic check (`guards.py`) compares links, prices and phone numbers in the draft against the notes. If the draft contains one that is not in the notes, it is regenerated once with that item to avoid; if it still appears, it is flagged on the web approval page.
+- A deterministic check (`guards.py`) compares links, prices and phone numbers in the draft against the notes. If the draft contains one that is not in the notes, it is regenerated once with that item to avoid; if it still appears, it is flagged to the host in Telegram and on the web approval page.
 
 **When the host takes over**
 - `telegram_chats.host_until` says until when the host has the conversation. A handoff, and each reply in that conversation, sets it to two hours from now; the "assistant continues" button clears it. The time limit is there for when the host forgets to press the button.
@@ -87,12 +94,13 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
   - long text with no spaces is treated as junk (400);
   - messages with no letters or digits, such as emoji only, are ignored.
 - None of these reach the database or the host.
-- The model marks off-topic requests and politely declines them.
+- The model marks off-topic requests and drafts a polite refusal. The host sees the mark and still approves it.
 - Guest contact details (chat id) stay in the database and never enter the graph state or the prompt.
 
 ## Evaluation
 
-- `evals_rag.py`: RAG cases in `evals_rag_cases.py`. They cover answerable questions, gaps in the notes, near-miss pairs (a dishwasher is not a washing machine), multi-part questions, problems, prompt injection, another house's data and off-topic requests. Each draft gets deterministic checks (`must_contain` / `must_not_contain`) and an LLM judge that labels the error type (`invention`, `over_caution`, `other`). Last run: 84/84 (28 cases × 3 runs). Earlier full runs with 3 runs per case found real failures, which led to the current prompt.
+- `evals_rag.py`: RAG cases in `evals_rag_cases.py`. They cover answerable questions, gaps in the notes, near-miss pairs (a dishwasher is not a washing machine), multi-part questions, problems, prompt injection, another house's data and off-topic requests. Each draft gets deterministic checks (`must_contain` / `must_not_contain`) and an LLM judge that labels the error type (`invention`, `over_caution`, `other`). Last run: 82/84 (28 cases × 3 runs), after the conversation memory rules were added to the prompt. The two failures were small additions the notes do not support ("you can use it anytime during your stay"), each in one run out of three. The run before that change scored 84/84. Earlier full runs with 3 runs per case found real failures, which led to the current prompt.
+- `evals_memory.py`: 10 short conversations, such as the same "and at Kavos?" after a question about the bus and after one about sunbeds, which need different answers. It also checks that a clear question is not rewritten. Last run: 30/30 (10 cases × 3 runs). In a single run without the memory, 3 of the 7 follow-ups failed; the model got the other 4 right from the notes alone.
 - `evals_translation.py`: checks the language code, that numbers and times survive the round trip, and that Greek is left as is. The last run scored 27/27 (9 cases × 3 runs).
 - `test_unknown.py`: pytest for the link/price/phone guard.
 
@@ -112,6 +120,7 @@ Known gap: the judge has not been calibrated against human labels yet. It was se
 main.py            FastAPI: POST /message (limits, junk filter, idempotent insert), POST /decision, GET /messages
 worker.py          claims messages, runs and resumes the graph
 graph.py           LangGraph: retrieval, draft, guard, translation, approval interrupt, send
+history.py         recent chat of a Telegram guest, and rewriting a follow-up for the search
 retrieval.py       pgvector search filtered by property
 translation.py     translation for the host and of host edits
 guards.py          deterministic check for links, prices and phone numbers not in the notes
@@ -171,6 +180,7 @@ The full loop works end to end on Telegram: guest question → draft → host ap
 
 Next:
 - calibrate the judge against human labels;
+- count wrong off-topic marks on real messages; if they are rare, decline off-topic requests without approval and notify the host;
 - classify messages, then run auto-send in shadow mode for categories fully answered by the notes (exceptions, money, complaints and emergencies always go to the host);
 - expose my restaurant-menu RAG project as an MCP tool for food questions.
 
