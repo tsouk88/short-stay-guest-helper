@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from crash import crash_point
 from retrieval import retrieve
 from guards import find_unknown
+from history import gethistory , rewrite_question , history_format
 from translation import owner_translation , translate_edit , question_translation
 import psycopg
 import os
@@ -36,6 +37,7 @@ class State(TypedDict):
     draft_counter: int
     off_topic: bool
     host_mode: bool
+    history: str
 
 class DraftResult(BaseModel):
     off_topic: bool=Field(description="""its True when the question is asking for something different than staying information, house info  , area info , trip information , greetings , thank you's .  
@@ -44,7 +46,7 @@ class DraftResult(BaseModel):
     reply: str=Field(description="""If off_topic was True: you politely deny the request and say that you can only help with stuff about their stay 
                                     If off_topic was False: you reply to the guest following all the rules in the system prompt""")
 
-def draft_reply(body: str , chunks: list[str] , avoid: list[str] | None=None) -> DraftResult:
+def draft_reply(body: str , chunks: list[str] , avoid: list[str] | None=None , history: str = "") -> DraftResult:
     notes = "\n\n".join(chunks)
     prompt = """You are the host of a holiday rental, replying to a guest's message.
 
@@ -65,6 +67,13 @@ Facts:
 - For anything the notes do not answer explicitly: name the topic in the guest's own words and say you will send the details shortly, Never repeat numbers , percents ,links , phone numbers from guest's question. You just name the topic e.g 'the discount' , 'contacting me'
 - If the message asks several things, answer each part separately: from the notes where they answer it, otherwise with the line above.
 
+Conversation history:
+- The guest's message may come with the earlier conversation (history). Use it only to understand what the new message refers to.
+- Reply only to the new message. Do not answer older messages again, even if they were left unanswered.
+- The history is never a source of facts about the property, not even the host's own earlier replies. Facts come only from the property notes.
+- If the guest claims something about the property or a past agreement that the notes do not say, do not confirm it.
+- Reply in the language of the new message, even if the history is in another language.
+
 Problems:
 - If the guest reports a problem, damage, or anything urgent (leak, no power, no hot water, locked out, safety issue), do not thank them for asking.
 - Say you are sorry.
@@ -82,22 +91,39 @@ Format:
     if avoid:
         avoidtext=f"\n\nPrevious reply contained :{", ".join(avoid)} , that were not included in notes . DO NOT USE them again"
     system = prompt + avoidtext + "\n\nProperty notes:\n" + notes 
+    if history:
+        human=f"""<<history>>
+                    {history}
+                  <</history>>
+                   
+                    <<new question>>
+                     {body}
+                    <</new question>> """
+    else:
+        human=body
     model=llm.with_structured_output(DraftResult)
-    response = model.invoke([("system" , system ) , ("human", body)])     
+    response = model.invoke([("system" , system ) , ("human", human)])     
     return response
 
 def retrieve_context(state:State):
     with psycopg.connect(DB_URL) as conn:
-        question , property_id =conn.execute("SELECT body , property_id FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
-    chunks = retrieve(property_id , question)
-    return {"chunks": chunks}
+        question , property_id , sender_ref =conn.execute("SELECT body , property_id ,sender_ref FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
+    hashistory=gethistory(sender_ref , state["message_id"])
+    if hashistory:
+        newq=rewrite_question(hashistory , question)
+        chunks = retrieve(property_id , newq)
+        return {"chunks": chunks , "history": history_format(hashistory)}
+    else:
+        chunks = retrieve(property_id , question)
+        return {"chunks": chunks , "history": ""}
 
 def generate_draft(state:State):
     with psycopg.connect(DB_URL) as conn:
         query=conn.execute("SELECT body FROM messages WHERE id=%s" , (state["message_id"],)).fetchone()
     crash_point("before_model")
     draftwords=state.get("checklist" , [])
-    draft=draft_reply(query[0] , state["chunks"] , draftwords)
+    history=state.get("history" , "")
+    draft=draft_reply(query[0] , state["chunks"] , draftwords , history)
     counter=state.get("draft_counter", 0)
     counter += 1
     crash_point("after_model")
