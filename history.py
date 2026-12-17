@@ -7,8 +7,8 @@ DB_URL=os.getenv("DB_URL")
 
 def gethistory(sender_ref , message_id):
     with psycopg.connect(DB_URL) as conn:
-        rows=conn.execute("select body , reply_text from messages where sender_ref=%s and status != 'merged' and channel='telegram' and id!=%s and created_at > now() - interval '1 day' order by created_at asc;", (sender_ref,message_id)).fetchall()
-    return rows
+        rows=conn.execute("select body , reply_text from messages where sender_ref=%s and status != 'merged' and channel='telegram' and created_at < (select created_at from messages where id=%s) and created_at > now() - interval '1 day' order by created_at desc limit 10;", (sender_ref,message_id)).fetchall()
+    return rows[::-1]
 
 def history_format(rows:list):
     history=[]
@@ -45,10 +45,10 @@ output: Πόσο κάνει το πάρκινγκ;"""
 
 
 if __name__ == "__main__":
-    print(gethistory(os.getenv("TELEGRAM_HOST_CHAT_ID") , "fef75fec-1d38-4ce0-87b9-13ed68b7f7e4"))
+    print(gethistory(os.getenv("TELEGRAM_HOST_CHAT_ID") , "b8f8b76a-e5d1-401c-937d-5b4bf29cd162"))
     parking = [("Έχει πάρκινγκ;", "Ναι, υπάρχει πάρκινγκ μπροστά στο σπίτι.")]
     for q in [
-        "και πόσο κάνει;",
+       "και πόσο κάνει;",
         "Τι ώρα είναι το check-out;",
         "Ωραία, ευχαριστώ!",
         "and how much is it?",
