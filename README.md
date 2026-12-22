@@ -18,6 +18,7 @@ What it does:
 
 - A guest scans a QR code in the house and asks a question on Telegram, in any language.
 - The system drafts a reply from that house's own notes (RAG) and translates both the question and the draft into Greek for the host.
+- For food questions it also searches restaurant menus, through an MCP server, and says when a restaurant needs a car from the house.
 - The host approves, replies with their own text in Greek, or hands the question off ("I'll reply myself"). A Greek edit is translated into the guest's language and comes back to the host for a second approval. A handoff sends the guest a fixed note in their language and keeps the message open, so the host can reply later the same way.
 - After a handoff the conversation belongs to the host: the guest's next messages arrive translated, without a draft, until the host hands it back with one button or two hours pass.
 - **Nothing reaches the guest until the host has seen the exact text being sent.**
@@ -41,9 +42,9 @@ The LangGraph flow for one message:
 START ─(host has the conversation)─► translate_question ──► wait_for_approval
   │
   ▼
-retrieve_context → generate_draft → check_draft ─(unknown link/price/phone, first try)─► generate_draft
-                                         │
-                                         ▼
+retrieve_context → find_food → generate_draft → check_draft ─(unknown link/price/phone, first try)─► generate_draft
+                       │                          │
+              menu server (MCP)                   ▼
                                 translate_for_owner → wait_for_approval (interrupt)
                                                             │
                      approve, or edit by a Greek guest ─────┼────► send_reply
@@ -79,6 +80,15 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 - The prompt only allows facts that are written in the notes. For anything else the draft names the topic and says the host will follow up.
 - A deterministic check (`guards.py`) compares links, prices and phone numbers in the draft against the notes. If the draft contains one that is not in the notes, it is regenerated once with that item to avoid; if it still appears, it is flagged to the host in Telegram and on the web approval page.
 
+- Prices are compared as numbers, so "10.0 €" in a menu matches "10€" in the draft, and a percentage never matches a price. The check only knows that a price exists in the notes or menus, not that it belongs to the right dish.
+
+**Restaurants (MCP)**
+- The menus live in a separate project, [restaurant-rag](https://github.com/tsouk88/restaurant-rag). Its `menu_mcp.py` exposes one read-only MCP tool, `search_menus`, which returns dishes with restaurant, area and price, not a written answer.
+- `find_food` is one step in the fixed graph. The model decides whether to call the tool and with which dish, area and type of restaurant. The results join the notes in the graph state, so the draft and the price check see them for that message only.
+- The search text is written in Greek and in English, because a menu can be in either language. Searching only for "μπαρμπούνια" in an English menu returned tsipouro instead of red mullet.
+- Code, not the model, compares the restaurant's area with the area of the house (`properties` table) and adds the "needs a car" note.
+- If the menu server is down, the guest still gets a reply, without restaurants.
+
 **When the host takes over**
 - `telegram_chats.host_until` says until when the host has the conversation. A handoff, and each reply in that conversation, sets it to two hours from now; the "assistant continues" button clears it. The time limit is there for when the host forgets to press the button.
 - `POST /message` stores the result as a `host_mode` boolean on the message. A conditional edge at the start of the graph reads it and skips retrieval, drafting and checking, so the only model call before the host sees the message is the translation of the question. A message in Greek script needs none.
@@ -101,6 +111,8 @@ retrieve_context → generate_draft → check_draft ─(unknown link/price/phone
 
 - `evals_rag.py`: RAG cases in `evals_rag_cases.py`. They cover answerable questions, gaps in the notes, near-miss pairs (a dishwasher is not a washing machine), multi-part questions, problems, prompt injection, another house's data and off-topic requests. Each draft gets deterministic checks (`must_contain` / `must_not_contain`) and an LLM judge that labels the error type (`invention`, `over_caution`, `other`). Last run: 82/84 (28 cases × 3 runs), after the conversation memory rules were added to the prompt. The two failures were small additions the notes do not support ("you can use it anytime during your stay"), each in one run out of three. The run before that change scored 84/84. Earlier full runs with 3 runs per case found real failures, which led to the current prompt.
 - `evals_memory.py`: 10 short conversations, such as the same "and at Kavos?" after a question about the bus and after one about sunbeds, which need different answers. It also checks that a clear question is not rewritten. Last run: 30/30 (10 cases × 3 runs). In a single run without the memory, 3 of the 7 follow-ups failed; the model got the other 4 right from the notes alone.
+- `evals_food.py`: 13 food questions through the real menu server: a general question, nearby on foot, a named restaurant, a price per kilo, a wrong price from the guest, a dish that no restaurant has, and questions that must not trigger the search. Last full run: 39/39 (13 cases × 3 runs). Two prompt rules were added after it, and only the two cases they target were run again (6/6). The menus are not in the repo, so the cases need the same menus to pass.
+- The RAG and memory evals above have not been run again since the food rules were added to the prompt.
 - `evals_translation.py`: checks the language code, that numbers and times survive the round trip, and that Greek is left as is. The last run scored 27/27 (9 cases × 3 runs).
 - `test_unknown.py`: pytest for the link/price/phone guard.
 
@@ -111,6 +123,7 @@ Known gap: the judge has not been calibrated against human labels yet. It was se
 - **Backend:** Python, FastAPI, LangGraph (interrupt, conditional edges, Postgres checkpointer), LangChain
 - **Model:** Gemini (`gemini-3.5-flash` for drafts and translation, `gemini-embedding-2` for retrieval)
 - **Database:** PostgreSQL 17 with pgvector, in Docker
+- **Restaurant menus:** MCP server over streamable HTTP (`mcp` Python SDK), in its own container
 - **Channels:** Telegram Bot API over plain `requests` (no bot framework)
 - **Local web page:** Next.js 15 (`web/`): a test form and an approval page
 
@@ -122,8 +135,9 @@ worker.py          claims messages, runs and resumes the graph
 graph.py           LangGraph: retrieval, draft, guard, translation, approval interrupt, send
 history.py         recent chat of a Telegram guest, and rewriting a follow-up for the search
 retrieval.py       pgvector search filtered by property
+menus.py           MCP client for the restaurant menu server
 translation.py     translation for the host and of host edits
-guards.py          deterministic check for links, prices and phone numbers not in the notes
+guards.py          deterministic check for links, prices and phone numbers not in the notes or menus
 ingest.py          splits data/house-*.md by section, embeds, stores in `chunks`
 guest_bot.py       Telegram bot for guests: /start deep link per house, questions, reply delivery
 host_bot.py        Telegram bot for the host: notifications, approve/handoff buttons, edit by reply
@@ -149,7 +163,15 @@ TELEGRAM_GUEST_BOT_TOKEN=...
 DB_URL=postgresql://airbnb:airbnb@127.0.0.1:5432/airbnb
 ```
 
-2. First time only: create the tables and embed the house notes (bash; on Windows use Git Bash).
+2. Get the menu server. Clone it next to this repo, or set `MENU_REPO_PATH` in `.env` to where it is:
+
+```bash
+git clone https://github.com/tsouk88/restaurant-rag ../restaurant-rag
+```
+
+Its menus are not in the repo, so load at least one first (see its README). Do this before step 4: both projects use ports 8000 and 3000. Without menus everything else works, and food questions get "I will send you the details".
+
+3. First time only: create the tables and embed the house notes (bash; on Windows use Git Bash).
 
 ```bash
 docker compose up -d --wait postgres
@@ -160,7 +182,7 @@ docker compose build
 docker compose run --rm worker python ingest.py    # embeds data/house-*.md
 ```
 
-3. Start everything: Postgres, API, worker, both bots and the web page.
+4. Start everything: Postgres, API, menu server, worker, both bots and the web page.
 
 ```bash
 docker compose up -d --build
@@ -182,7 +204,7 @@ Next:
 - calibrate the judge against human labels;
 - count wrong off-topic marks on real messages; if they are rare, decline off-topic requests without approval and notify the host;
 - classify messages, then run auto-send in shadow mode for categories fully answered by the notes (exceptions, money, complaints and emergencies always go to the host);
-- expose my restaurant-menu RAG project as an MCP tool for food questions.
+- beaches with the wind of the day, and on-duty pharmacies.
 
 ## License
 

@@ -1,5 +1,12 @@
 import re
 
+
+def to_number(price): 
+    p=re.sub(r"[^\d.,]" , "" , price)
+    p=p.replace(",",".")
+    return float(p), "%" in price
+
+
 def find_unknown(draft: str, chunks: list[str]) -> list[str]:
     words=re.findall(r"(?:https?://|www\.)\S+" , draft)
     draftprices=re.findall(r"(?:[€$£₺]\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:[€$£₺%]|ευρ[ώω]|euros?|EUR|TL|lira))" , draft , flags=re.IGNORECASE)
@@ -10,9 +17,9 @@ def find_unknown(draft: str, chunks: list[str]) -> list[str]:
     errors=[]
     chunkprices= []
     for price in prices:
-        chunkprices.append(re.sub(r"\D", "" , price))
+        chunkprices.append(to_number(price))
     for p in draftprices:
-        s=re.sub(r"\D", "", p)
+        s=to_number(p)
         if s not in chunkprices:
             errors.append(p)
     for phone in phones:

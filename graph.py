@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from crash import crash_point
 from retrieval import retrieve
 from guards import find_unknown
+from menus import get_tools , search_food
 from history import gethistory , rewrite_question , history_format
 from translation import owner_translation , translate_edit , question_translation
 import psycopg
@@ -38,6 +39,7 @@ class State(TypedDict):
     off_topic: bool
     host_mode: bool
     history: str
+    search_question: str
 
 class DraftResult(BaseModel):
     off_topic: bool=Field(description="""its True when the question is asking for something different than staying information, house info  , area info , trip information , greetings , thank you's .  
@@ -61,11 +63,23 @@ Voice:
 - Warm but professional. Use the polite plural form in languages that have one (Greek "εσείς", Turkish "siz").
 
 Facts:
-- The property notes at the end are your only source of facts about this property.
+- The property notes given are your only source of facts about this property.
+- The restaurant list is your only source about restaurants, dishes and prices. Never mention a restaurant, dish or price that is not in it.
 - Answer from the notes only when they answer the guest's exact question explicitly. An item or service that is only similar or related does not count.
-- Never state, guess or imply anything the notes do not say, not even with "usually", "probably" or "typically".
+- Never state, guess or imply anything the notes or the restaurant list do not say, not even with "usually", "probably" or "typically".
 - For anything the notes do not answer explicitly: name the topic in the guest's own words and say you will send the details shortly, Never repeat numbers , percents ,links , phone numbers from guest's question. You just name the topic e.g 'the discount' , 'contacting me'
 - If the message asks several things, answer each part separately: from the notes where they answer it, otherwise with the line above.
+
+Food and restaurants:
+- After the property notes there may be a list of restaurant names and dishes, found by a search for the guest's question. Not all of them match the question.
+- Compare them with the guest's question and use only the ones that match.
+- If the guest asks in general (where to eat, a kind of food): recommend the matching restaurants by name only, all of them if more than one matches.
+- If the guest names a restaurant: give its matching dishes with their prices.
+- For a kind of food (fish, meat, pasta), recommend a restaurant only if several of its dishes match. One or two are not enough. For a specific dish (moussaka, souvlaki), one is enough.
+- If the restaurant the guest names has no matching dish but another one does, recommend the other one for it. Do not say that you will send details.
+- If a restaurant you mention has the note "needs a car from the house", you must say it, also when you give only its name.
+- If nothing matches, say that you will send the details shortly.
+- If a dish has "(kilo)" in its name, its price is per kilo. Always say so when you give the price.
 
 Conversation history:
 - The guest's message may come with the earlier conversation (history). Use it only to understand what the new message refers to.
@@ -83,7 +97,7 @@ Problems:
 
 Format:
 - 2 to 3 short sentences , up to 4 when giving steps for a problem
-- Do not end with a question or an offer of further help.
+- Do not end with a question or an offer of further help. When talking about food and restaurants you may end by offering more details about the restaurants.
 - Output only the reply text that will be sent to the guest, nothing else.
 
 """
@@ -112,10 +126,50 @@ def retrieve_context(state:State):
     if hashistory:
         newq=rewrite_question(hashistory , question)
         chunks = retrieve(property_id , newq)
-        return {"chunks": chunks , "history": history_format(hashistory)}
+        return {"chunks": chunks , "history": history_format(hashistory) , "search_question": newq}
     else:
         chunks = retrieve(property_id , question)
-        return {"chunks": chunks , "history": ""}
+        return {"chunks": chunks , "history": "" , "search_question": question}
+
+def find_food(state:State):
+    with psycopg.connect(DB_URL) as conn:
+        area=conn.execute("SELECT area from properties p join messages m on m.property_id = p.property_id where m.id=%s" , (state["message_id"],)).fetchone()
+    if not area:
+        return {}
+    else:
+        try:
+            tools=get_tools()
+            model=llm.bind_tools(tools)
+            system=f"""- Call the tool only when the guest asks where to eat, about food or restaurants.
+                    - If the guest names an area, use it. If not, leave area empty.
+                    - If the guest asks to eat (near , close , walking distance , "κοντα") use the area of the house in {area[0]}
+                    - Leave type empty unless the guest asks for a kind of restaurant . Plate name doesnt mean tavern type e.g Fish doesn't mean Fishtavern 
+                    - In question write only the dish or food, in Greek and in English, e.g. "μπαρμπούνια red mullet"."""
+            response = model.invoke([("system" , system ) , ("human", state["search_question"])])
+            if not response.tool_calls:
+                return {}
+            else:
+                args = response.tool_calls[0]["args"]
+                results=search_food(**args)
+                if not results:
+                    return {}
+                lines = ["Restaurant menus (search results, not property notes):"]
+                for r in results:
+                    if not r['price']:
+                        d=f"Restaurant {r['restaurant']}, {r['category']}: {r['dish']} "
+                    else:
+                        d=f"Restaurant {r['restaurant']}, {r['category']}: {r['dish']} - {r['price']:.2f} €"
+                    if r['area'] != area[0]:    
+                        d += f" (in {r['area']}, needs a car from the house)"
+                    lines.append(d)
+                return {"chunks": state["chunks"] + lines} 
+        except Exception as e:
+            if isinstance(e, ExceptionGroup):
+                print(e.exceptions)
+            else:
+                print(f"find_food: {e}")
+            return {}
+
 
 def generate_draft(state:State):
     with psycopg.connect(DB_URL) as conn:
@@ -222,13 +276,18 @@ graph.add_node("translate_for_owner" , translate_for_owner)
 graph.add_node("translate_edit" , edit_translation)
 graph.add_node("check_draft" , check_draft)
 graph.add_node("translate_question" , translate_question)
+graph.add_node("find_food", find_food)
 
 graph.add_conditional_edges(START , route_start)
 graph.add_edge("translate_question" , "wait_for_approval")
-graph.add_edge("retrieve_context" , "generate_draft")
+graph.add_edge("retrieve_context" , "find_food")
+graph.add_edge("find_food" , "generate_draft")
 graph.add_edge("generate_draft" , "check_draft")
 graph.add_conditional_edges("check_draft" , route_after_check )
 graph.add_edge("translate_for_owner" , "wait_for_approval")
 graph.add_conditional_edges("wait_for_approval" , route_after_approval)
 graph.add_edge("translate_edit" , "wait_for_approval")
 graph.add_edge("send_reply", END)
+
+
+

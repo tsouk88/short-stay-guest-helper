@@ -31,6 +31,21 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+  # MCP server with the restaurant menus, from the restaurant-rag repo,
+  # cloned next to this one (or set MENU_REPO_PATH in .env).
+  # No ports: only the other services on the compose network can reach it.
+  menu:
+    build:
+      context: ${MENU_REPO_PATH:-../restaurant-rag}
+      dockerfile: Dockerfile.mcp
+    image: airbnb-menu
+    restart: unless-stopped
+    environment:
+      # Listen on all addresses inside the container, so the worker can connect.
+      MCP_HOST: 0.0.0.0
+      GEMINI_KEY: ${GEMINI_API_KEY}
+    volumes:
+      - ${MENU_REPO_PATH:-../restaurant-rag}/chroma_db:/app/chroma_db
   worker:
     image: airbnb
     command: python worker.py
@@ -38,6 +53,8 @@ services:
     restart: unless-stopped
     environment:
       DB_URL: postgresql://airbnb:airbnb@postgres:5432/airbnb
+      MENU_MCP_URL: http://menu:8100/mcp
+    # No depends_on menu: replies must keep working when the menu server is down.
     depends_on:
       postgres:
         condition: service_healthy
