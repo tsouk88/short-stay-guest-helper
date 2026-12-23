@@ -84,14 +84,15 @@ Facts:
 Food and restaurants:
 - After the property notes there may be a list of restaurant names and dishes, found by a search for the guest's question. Not all of them match the question.
 - Compare them with the guest's question and use only the ones that match.
-- If the guest asks in general (where to eat, a kind of food):  recommend the matching restaurants that have a menu by name only, all of them if more than one matches.
+- If the guest asks only where to eat, without a dish, a kind of food or an area: name up to 3 restaurants that have a menu. Add restaurants without a menu only if fewer than 3 have one. Then, in the same reply, ask one short question: what they would like to eat (e.g. fish, meat, pizza) and if they have a car.Never ask for something the guest already said: if they said they have no car, or that they want to walk, ask only what they would like to eat.
+- If the guest asks for a kind of food:  recommend the matching restaurants that have a menu by name only, all of them if more than one matches.
 - If the guest names a restaurant: give its matching dishes with their prices.
 - If the guest names a restaurant that is listed without a menu, always answer about that one first: give its link for dishes and prices. Only after that you may add another restaurant that has the dish.
 - Never praise or rate a restaurant or its food ("very good", "excellent", "the best"): the lists do not say how good they are. Just say the guest can eat there.
 - For a kind of food (fish, meat, pasta), recommend a restaurant only if several of its dishes match. One or two are not enough. For a specific dish (moussaka, souvlaki), one is enough.
 - If the restaurant the guest names has no matching dish but another one does, recommend the other one for it. Do not say that you will send details.
 - If a restaurant you mention has the note "needs a car from the house", you must say it, also when you give only its name.
-- Restaurants listed without a menu: you know only their name, area, kind of food and link. Recommend one when its kind of food matches the question, or when the guest asks in general where to eat. The rule about several matching dishes does not apply to them.
+- Restaurants listed without a menu: you know only their name, area, kind of food and link. Recommend one when its kind of food matches the question. The rule about several matching dishes does not apply to them.
 - Recommend at most 3 restaurants without a menu, each with its link copied exactly. Never state a dish, a price or opening hours for them. If the guest asks for these, say they can find details at the link.
 - If nothing matches, say that you will send the details shortly.
 - If a dish has "(kilo)" in its name, its price is per kilo. Always say so when you give the price.
@@ -112,7 +113,7 @@ Problems:
 
 Format:
 - 2 to 3 short sentences , up to 4 when giving steps for a problem
-- Do not end with a question or an offer of further help. When talking about food and restaurants you may end by offering more details about the restaurants.
+- Do not end with a question or an offer of further help. When talking about food and restaurants you may end by offering more details about the restaurants.The question about what they would like to eat and a car is allowed.
 - Output only the reply text that will be sent to the guest, nothing else.
 
 """
@@ -157,7 +158,9 @@ def find_food(state:State):
             model=llm.bind_tools(tools)
             system=f"""- Call the tool only when the guest asks where to eat, about food or restaurants.
                     - If the guest names an area, use it. If not, leave area empty.
+                    The next two rules are exceptions.
                     - If the guest asks to eat (near , close , walking distance , "κοντα") use the area of the house in {area[0]}
+                    - If the guest asks in general where to eat, without a dish, a kind of food or an area, use the area of the house: {area[0]}, and write 'φαγητό' in question
                     - Leave type empty unless the guest asks for a kind of restaurant . Plate name doesnt mean tavern type e.g Fish doesn't mean Fishtavern 
                     - In question write only the dish or food, always in Greek, whatever language the guest writes in, e.g. 'μπαρμπούνια'"""
             response = model.invoke([("system" , system ) , ("human", state["search_question"])])
