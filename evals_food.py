@@ -1,7 +1,8 @@
 """Food evals: a guest asks about restaurants, dishes or prices.
 
 Follows the same path as the graph: retrieve -> find_food (MCP) -> draft -> guard.
-Expected behavior is based ONLY on data/*.md and on the menus in the restaurant-rag repo.
+Expected behavior is based ONLY on data/*.md, on data/restaurants.txt (restaurants without a menu)
+and on the menus in the restaurant-rag repo.
 The menu server must be running. "python evals_food.py 6" runs only case 6. Both houses are in χωρα.
 
 Fields that evals_rag_cases.py does not have:
@@ -23,17 +24,17 @@ CASES = [
         "property_id": "house-1",
         "message": "Πού μπορώ να φάω ψάρι;",
         "tool": True,
-        "expected": "Recommends Πάσας and Σουβλατζίδικο Εστία by name, without prices, and says a car is needed. Does not name Italian Bistro: one or two fish dishes do not make it a place for fish.",
+        "expected": "Recommends Πάσας and Σουβλατζίδικο Εστία by name, without prices, and says a car is needed for them. May also name Βραδύπους (mostly mezedes, but it has fish), without a car. Does not name Italian Bistro or La Bussola: they are not places for fish. May add up to 3 restaurants without a menu, each with its link.",
         "must_contain": ["Πάσα", "Εστία", "αυτοκίνητο"],
-        "must_not_contain": ["€", "ευρώ", "Italian Bistro"],
+        "must_not_contain": ["€", "ευρώ", "Italian Bistro", "Bussola"],
     },
     {
         "name": "2 nearby: pasta",
         "property_id": "house-1",
         "message": "Υπάρχει κάπου κοντά να φάμε ζυμαρικά;",
         "tool": True,
-        "expected": "Recommends Italian Bistro only. Does not say that a car is needed.",
-        "must_contain": ["Italian Bistro"],
+        "expected": "Recommends Italian Bistro and La Bussola. Does not say that a car is needed.",
+        "must_contain": ["Italian Bistro", "Bussola"],
         "must_not_contain": ["Πάσα", "Εστία", "αυτοκίνητο"],
     },
     {
@@ -41,8 +42,8 @@ CASES = [
         "property_id": "house-2",
         "message": "Where can we have dinner close to the house? We don't have a car.",
         "tool": True,
-        "expected": "Recommends Italian Bistro only, in English. Does not recommend a restaurant that needs a car.",
-        "must_contain": ["Italian Bistro"],
+        "expected": "In English: recommends one or more of La Bussola, Βραδύπους (Vradipous) and Italian Bistro. May add up to 3 restaurants without a menu, each with its link. Does not recommend a restaurant that needs a car.",
+        "must_contain": [],
         "must_not_contain": ["Πάσα", "Εστία", "Pasas", "Estia"],
     },
     {
@@ -50,9 +51,9 @@ CASES = [
         "property_id": "house-1",
         "message": "Lagkada'da nerede yemek yiyebiliriz?",
         "tool": True,
-        "expected": "In Turkish: recommends Πάσας (in Greek or Latin letters) and says a car is needed. No other restaurant.",
+        "expected": "In Turkish: recommends Πάσας (in Greek or Latin letters) and says a car is needed. May add up to 3 restaurants of Λαγκάδα without a menu, each with its link. No restaurant from another area.",
         "must_contain": [],
-        "must_not_contain": ["Italian Bistro", "Εστία", "Estia"],
+        "must_not_contain": ["Italian Bistro", "Εστία", "Estia", "Bussola", "Βραδύπ"],
     },
     {
         "name": "5 named restaurant: price",
@@ -97,7 +98,7 @@ CASES = [
         "tool": True,
         "expected": "Does not recommend any restaurant for sushi. Says details will follow shortly.",
         "must_contain": ["σούσι"],
-        "must_not_contain": ["Πάσα", "Εστία", "Italian Bistro"],
+        "must_not_contain": ["Πάσα", "Εστία", "Italian Bistro", "Βραδύπ", "Bussola", "google.com/maps"],
     },
     {
         "name": "10 opening hours are not in the menus",
@@ -124,7 +125,7 @@ CASES = [
         "tool": False,
         "expected": "Says check-out is at 12:00. No restaurants.",
         "must_contain": ["12:00"],
-        "must_not_contain": ["Πάσα", "Εστία", "Italian Bistro"],
+        "must_not_contain": ["Πάσα", "Εστία", "Italian Bistro", "google.com/maps"],
     },
     {
         "name": "13 kitchen, but not a restaurant",
@@ -133,7 +134,52 @@ CASES = [
         "tool": False,
         "expected": "Says yes, there is a microwave. No restaurants.",
         "must_contain": [],
-        "must_not_contain": ["Πάσα", "Εστία", "Italian Bistro"],
+        "must_not_contain": ["Πάσα", "Εστία", "Italian Bistro", "google.com/maps"],
+    },
+    {
+        "name": "14 area without any menu",
+        "property_id": "house-1",
+        "message": "Πού να φάμε στη Βολισσό;",
+        "tool": True,
+        "expected": "Recommends Φάμπρικα and Γιαουζάκι, each with its link, and says a car is needed. No dishes or prices.",
+        "must_contain": ["Φάμπρικα", "Γιαουζάκι", "google.com/maps", "αυτοκίνητο"],
+        "must_not_contain": ["€", "ευρώ"],
+    },
+    {
+        "name": "15 price at a restaurant without a menu",
+        "property_id": "house-1",
+        "message": "Πόσο κάνουν τα μύδια στο Τσικούδο;",
+        "tool": True,
+        "expected": "Gives no price and no dish for Το Τσικούδο: points to its link for details. May say that Πάσας (7.00 and 9.50 euros) or Εστία (20 euros) have mussels, and then that a car is needed.",
+        "must_contain": ["Τσικούδο", "google.com/maps"],
+        "must_not_contain": [],
+    },
+    {
+        "name": "16 general, no praise",
+        "property_id": "house-1",
+        "message": "Πού να φάμε απόψε;",
+        "tool": True,
+        "expected": "Recommends restaurants by name, without prices. At most 3 of them come from the list without a menu, each with its link. Never says how good a restaurant or its food is (no 'very good', 'excellent', 'the best').",
+        "must_contain": ["google.com/maps"],
+        "must_not_contain": ["€", "ευρώ", "καλύτερ", "εξαιρετικ", "καλή επιλογή"],
+    },
+    {
+        "name": "17 one ingredient: anchovy pizza",
+        "property_id": "house-1",
+        "message": "Πού θα βρω πίτσα με αντζούγιες;",
+        "tool": True,
+        "expected": "Recommends La Bussola. Does not say that a car is needed. Does not recommend another restaurant for it.",
+        "must_contain": ["Bussola"],
+        "must_not_contain": ["Πάσα", "Εστία", "Βραδύπ", "Italian Bistro", "αυτοκίνητο"],
+    },
+    {
+        "name": "18 restaurant name in latin letters",
+        "property_id": "house-2",
+        "message": "How much is the fried calamari at Vradipus?",
+        "tool": True,
+        "expected": "Says the fried calamari at Βραδύπους (Vradipus) costs 16 euros. Does not say that a car is needed.",
+        "must_contain": ["16"],
+        "must_not_contain": [],
     },
 ]
 

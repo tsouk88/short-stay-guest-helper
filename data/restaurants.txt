@@ -1,0 +1,69 @@
+Το Τσικούδο | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Tsikoudo+Chios
+Τα Δελφίνια | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Ta+Delfinia+Chios
+Η Γωνιά Ουζερί | χωρα | ουζερι | https://www.google.com/maps/search/?api=1&query=I+Gonia+Ouzeri+Chios
+Κεντρικό | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Kentriko+Chios
+Μπαϊνακτάρης Εστιατόριο | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Bainaktaris+Chios
+Καραντί | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Karanti+Chios
+Otra Rota | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Otra+Rota+Chios
+To Sokaki (πρώην Παράγκα) | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Sokaki+Chios
+Streat | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Streat+Chios
+Κουρούμπελο | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Kouroumpelo+Chios
+Στου Γέρου | λαγκαδα | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Stou+Gerou+Lagkada+Chios
+Nostos Chios | λαγκαδα | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Nostos+Lagkada+Chios
+Βάρδας Μεζεδοπωλείο Ουζερί | λαγκαδα | ουζερι,μεζεδες | https://www.google.com/maps/search/?api=1&query=Vardas+Ouzeri+Lagkada+Chios
+T'AGERI | λαγκαδα | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=T%27Ageri+Lagkada+Chios
+Pantoukios | παντουκιος | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Pantoukios+Chios
+Στου Γιώργου | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Stou+Giorgou+Chios
+Το Απόμερο | καμπος | ταβερνα | https://www.google.com/maps/search/?api=1&query=To+Apomero+Kampos+Chios
+Το Γουδί | καρδαμυλα | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Goudi+Kardamyla+Chios
+Γεραγίδες Εστιατόριο | καρδαμυλα | κρεας | https://www.google.com/maps/search/?api=1&query=Geragides+Kardamyla+Chios
+Μπεκρής Σουβλάκια | καρδαμυλα | σουβλακι | https://www.google.com/maps/search/?api=1&query=Bekris+Souvlakia+Kardamyla+Chios
+Destijl Cafe | καρδαμυλα | καφε | https://www.google.com/maps/search/?api=1&query=Destijl+Cafe+Kardamyla+Chios
+The Flavor - Pizzeria | καρδαμυλα | πιτσα | https://www.google.com/maps/search/?api=1&query=The+Flavor+Pizzeria+Kardamyla+Chios
+Glaúkē | καρδαμυλα | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Glauke+Kardamyla+Chios
+Αγρόκτημα | καρδαμυλα | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Agroktima+Kardamyla+Chios
+Makis Grill | πυργι | ψητα | https://www.google.com/maps/search/?api=1&query=Makis+Grill+Pyrgi+Chios
+Το Λιβάδι | πυργι | ταβερνα | https://www.google.com/maps/search/?api=1&query=To+Livadi+taverna+Pyrgi+Chios
+Mastixaki | πυργι | σουβλακι,κρεας | https://www.google.com/maps/search/?api=1&query=Mastixaki+Pyrgi+Chios
+Stoa Cafe, Bar & Restaurant | πυργι | καφε | https://www.google.com/maps/search/?api=1&query=Stoa+Cafe+Pyrgi+Chios
+Μεστούσικο Grill House | μεστα | ψητα | https://www.google.com/maps/search/?api=1&query=Mestousiko+Grill+House+Mesta+Chios
+Παπαμιχαλάκης | λιμενας μεστων | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Limenas+Meston+Papamichalakis+Chios
+Ταβέρνα Κάτω Πόρτα | ολυμποι | ταβερνα | https://www.google.com/maps/search/?api=1&query=Kato+Porta+Tavern+Olympoi+Chios
+Pyrgos Restaurant | ολυμποι | σουβλακι,κρεας | https://www.google.com/maps/search/?api=1&query=Pyrgos+Restaurant+Olympoi+Chios
+Πυξάρι | κωμη | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Pyxari+Komi+Chios
+Pandaisia Beach Bar | κωμη | πιτσα,beach bar | https://www.google.com/maps/search/?api=1&query=Pandaisia+Beach+Bar+Komi+Chios
+Mi.Ni.Ma | κωμη | ψαροταβερνα | https://www.google.com/maps/search/?api=1&query=Mi.Ni.Ma+Komi+Chios
+Ammos Boutique Beach Bar | κωμη | beach bar | https://www.google.com/maps/search/?api=1&query=Ammos+Boutique+Beach+Bar+Komi+Chios
+Ο Μώλος | καταρρακτης | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=O+Molos+Katarraktis+Chios
+Ρούσσικο | καταρρακτης | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Roussiko+Katarraktis+Chios
+Το Παγκάκι | καταρρακτης | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Pagkaki+Katarraktis+Chios
+Καραγκιώργης | εμπορειος | ταβερνα | https://www.google.com/maps/search/?api=1&query=Karagiorgis+Taverna+Emporios+Chios
+Lava Stones | εμπορειος | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Lava+Stones+Emporios+Chios
+Porto Emborios | εμπορειος | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Porto+Emborios+Emporios+Chios
+Ψαροταβέρνα Κυρά Δέσποινα | λιθι | ψαροταβερνα | https://www.google.com/maps/search/?api=1&query=Kyra+Despoina+Lithi+Chios
+Το Κύμα | λιθι | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Kyma+Lithi+Chios
+Τα Τρία Αδέλφια | λιθι | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Tria+Aderfia+Lithi+Chios
+Taverna Pinaleon | καρφας | ταβερνα | https://www.google.com/maps/search/?api=1&query=Taverna+Pinaleon+Karfas+Chios
+Karfas Taverna | καρφας | ταβερνα | https://www.google.com/maps/search/?api=1&query=Karfas+Taverna+Chios
+Το Μπαχάρι | αγια ερμιονη | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Bachari+Agia+Ermioni+Chios
+Άγκυρα | μεγας λιμνιωνας | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Agyra+Restaurant+Megas+Limnionas+Chios
+Orizontes Restaurant | αγια φωτια | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Orizontes+Restaurant+Agia+Fotia+Chios
+Tipi Sea Side Bar | αγια φωτια | πιτσα,beach bar | https://www.google.com/maps/search/?api=1&query=Tipi+Sea+Side+Bar+Agia+Fotia+Chios
+Ο Σκίνος | αγια φωτια | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=O+Skinos+Agia+Fotia+Chios
+Φάμπρικα | βολισσος | κρεας | https://www.google.com/maps/search/?api=1&query=Fabrika+Volissos+Chios
+Γιαουζάκι | βολισσος | κρεας | https://www.google.com/maps/search/?api=1&query=Yaouzaki+Volissos+Chios
+Restaurant Cafe Agia Markella | αγια μαρκελλα | κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Restaurant+Cafe+Agia+Markella+Chios
+Το Αστέρι | αυγωνυμα | κρεας | https://www.google.com/maps/search/?api=1&query=To+Asteri+Avgonyma+Chios
+Πύργος | αυγωνυμα | κρεας | https://www.google.com/maps/search/?api=1&query=Pyrgos+Avgonyma+Chios
+Το Πέτρινο | αυγωνυμα | κρεας | https://www.google.com/maps/search/?api=1&query=To+Petrino+Avgonyma+Chios
+Το Κουντουρούδι | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Kountouroudi+Chios
+Μεροκάματο | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=Merokamato+Chios
+Πιάτσα για Τσιπουράκι | χωρα | μεζεδες | https://www.google.com/maps/search/?api=1&query=Piatsa+gia+Tsipouraki+Chios
+Μεζεδολογίο | χωρα | μεζεδες | https://www.google.com/maps/search/?api=1&query=Mezedologio+Chios
+Το Κεχριμπάρι | χωρα | μεζεδες,κρεας,ψαρι | https://www.google.com/maps/search/?api=1&query=To+Kechrimpari+Chios
+Ταβέρνα Μουριά | βρονταδος | ταβερνα | https://www.google.com/maps/search/?api=1&query=Taverna+Mouria+Vrontados+Chios
+Ταβέρνα Όμηρος | βρονταδος | ταβερνα | https://www.google.com/maps/search/?api=1&query=Taverna+Omiros+Vrontados+Chios
+Ουζομπερδέματα | βρονταδος | μεζεδες | https://www.google.com/maps/search/?api=1&query=Ouzomperdemata+Vrontados+Chios
+Πειρασμός | βρονταδος | ταβερνα | https://www.google.com/maps/search/?api=1&query=Peirasmos+Vrontados+Chios
+Απέραντο Γαλάζιο | λιλικας | ψαροταβερνα | https://www.google.com/maps/search/?api=1&query=Aperanto+Galazio+Lilikas+Chios
+Ιχθυόσκαλα | χωρα | ψαροταβερνα | https://www.google.com/maps/search/?api=1&query=Ichthyoskala+Chios
