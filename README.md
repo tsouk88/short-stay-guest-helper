@@ -123,7 +123,7 @@ Known gap: the judge has not been calibrated against human labels yet. It was se
 ## Tech stack
 
 - **Backend:** Python, FastAPI, LangGraph (interrupt, conditional edges, Postgres checkpointer), LangChain
-- **Model:** Gemini (`gemini-3.5-flash` for drafts and translation, `gemini-embedding-2` for retrieval)
+- **Model:** Gemini (`gemini-3.6-flash` for drafts and translation, `gemini-embedding-2` for retrieval)
 - **Database:** PostgreSQL 17 with pgvector, in Docker
 - **Restaurant menus:** MCP server over streamable HTTP (`mcp` Python SDK), in its own container
 - **Channels:** Telegram Bot API over plain `requests` (no bot framework)

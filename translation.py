@@ -6,7 +6,7 @@ import os
 
 load_dotenv()
 llm= init_chat_model(
-            model="google_genai:gemini-3.5-flash",
+            model="google_genai:gemini-3.6-flash",
             api_key=os.getenv("GEMINI_API_KEY"),
             max_retries=2,
             timeout=20
