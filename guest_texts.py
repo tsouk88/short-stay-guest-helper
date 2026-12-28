@@ -55,6 +55,46 @@ TEXTS = {
         "no": "Takk for meldingen. Verten din svarer deg personlig snart.",
         "sv": "Tack för ditt meddelande. Din värd svarar dig personligen snart.",
     },
+    "reading_menu": {
+        "en": "I'm reading the menu, this may take a minute. You can send up to 8 photos per day. If it is a menu, your host will see it too.",
+        "el": "Διαβάζω τον κατάλογο, μπορεί να πάρει ένα λεπτό. Μπορείτε να στείλετε έως 8 φωτογραφίες την ημέρα. Αν είναι κατάλογος, τον βλέπει και ο οικοδεσπότης.",
+        "tr": "Menüyü okuyorum, bir dakika sürebilir. Günde en fazla 8 fotoğraf gönderebilirsiniz. Fotoğraf bir menüyse ev sahibiniz de görür.",
+        "nb": "Jeg leser menyen, det kan ta et minutt. Du kan sende opptil 8 bilder per dag. Hvis det er en meny, ser verten din den også.",
+        "no": "Jeg leser menyen, det kan ta et minutt. Du kan sende opptil 8 bilder per dag. Hvis det er en meny, ser verten din den også.",
+        "sv": "Jag läser menyn, det kan ta en minut. Du kan skicka upp till 8 bilder per dag. Om det är en meny ser din värd den också.",
+    },
+    "not_menu": {
+        "en": "I can only read photos of restaurant menus.",
+        "el": "Μπορώ να διαβάσω μόνο φωτογραφίες από καταλόγους εστιατορίων.",
+        "tr": "Yalnızca restoran menüsü fotoğraflarını okuyabilirim.",
+        "nb": "Jeg kan bare lese bilder av restaurantmenyer.",
+        "no": "Jeg kan bare lese bilder av restaurantmenyer.",
+        "sv": "Jag kan bara läsa bilder av restaurangmenyer.",
+    },
+    "unreadable": {
+        "en": "I couldn't read any dishes in the photo. Please try again from closer and with better light.",
+        "el": "Δεν μπόρεσα να διαβάσω πιάτα στη φωτογραφία. Δοκιμάστε ξανά από πιο κοντά και με καλύτερο φως.",
+        "tr": "Fotoğraftaki yemekleri okuyamadım. Lütfen daha yakından ve daha iyi ışıkta tekrar deneyin.",
+        "nb": "Jeg klarte ikke å lese retter på bildet. Prøv å ta det nærmere og med bedre lys.",
+        "no": "Jeg klarte ikke å lese retter på bildet. Prøv å ta det nærmere og med bedre lys.",
+        "sv": "Jag kunde inte läsa några rätter på bilden. Försök igen på närmare håll och med bättre ljus.",
+    },
+    "photo_limit": {
+        "en": "You can't send more photos today. You can still write your questions here.",
+        "el": "Δεν μπορείτε να στείλετε άλλες φωτογραφίες σήμερα. Μπορείτε όμως να γράψετε εδώ τις ερωτήσεις σας.",
+        "tr": "Bugün daha fazla fotoğraf gönderemezsiniz. Sorularınızı buraya yazmaya devam edebilirsiniz.",
+        "nb": "Du kan ikke sende flere bilder i dag. Du kan fortsatt skrive spørsmålene dine her.",
+        "no": "Du kan ikke sende flere bilder i dag. Du kan fortsatt skrive spørsmålene dine her.",
+        "sv": "Du kan inte skicka fler bilder i dag. Du kan fortfarande skriva dina frågor här.",
+    },
+    "menu_note": {
+        "en": "This was read and translated automatically and may contain mistakes. Always ask the restaurant about allergies and prices.",
+        "el": "Το διάβασε και το μετέφρασε αυτόματα ένα πρόγραμμα και μπορεί να έχει λάθη. Για αλλεργίες και τιμές ρωτήστε πάντα το εστιατόριο.",
+        "tr": "Bu metin otomatik olarak okundu ve çevrildi, hatalar olabilir. Alerjiler ve fiyatlar için her zaman restorana sorun.",
+        "nb": "Dette er lest og oversatt automatisk og kan inneholde feil. Spør alltid restauranten om allergier og priser.",
+        "no": "Dette er lest og oversatt automatisk og kan inneholde feil. Spør alltid restauranten om allergier og priser.",
+        "sv": "Detta har lästs och översatts automatiskt och kan innehålla fel. Fråga alltid restaurangen om allergier och priser.",
+    },
 }
 
 def text_for(code , reason):

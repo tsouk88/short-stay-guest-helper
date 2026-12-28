@@ -87,7 +87,30 @@ while True:
                                     elif code== 400:
                                         reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "unclear")})
                                     elif code != 200:
-                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "error")})                               
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "error")})     
+                            elif "photo" in m["message"]:
+                                    row = conn.execute("SELECT property_id FROM telegram_chats WHERE chat_id = %s" , (guest_chat,)).fetchone()  
+                                    conn.commit()
+                                    if not row:
+                                        reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "scan_qr")})
+                                    else:
+                                        house=row[0]
+                                        fileid= m["message"]["photo"][-1]["file_id"]
+                                        lang_row = conn.execute("SELECT guest_language FROM messages WHERE channel='telegram' AND sender_ref=%s AND guest_language IS NOT NULL ORDER BY created_at DESC LIMIT 1" , (str(guest_chat),)).fetchone()
+                                        conn.commit()
+                                        if lang_row:
+                                            lang=lang_row[0]
+                                        else:
+                                            lang= m["message"]["from"].get("language_code") or "en"
+                                        mine , total = conn.execute("SELECT count(*) FILTER (WHERE chat_id=%s) , count(*) FROM menu_photos WHERE created_at > now() - interval '1 day'" , (guest_chat,)).fetchone()
+                                        if total<20 and mine<8:
+                                            recent=conn.execute("SELECT 1 FROM menu_photos WHERE chat_id=%s AND created_at > now() - interval '20 seconds' LIMIT 1" , (guest_chat,)).fetchone()
+                                            conn.execute("INSERT into menu_photos (chat_id , message_id , property_id , file_id , language) VALUES (%s , %s , %s , %s , %s) ON CONFLICT (chat_id, message_id) DO NOTHING" , (guest_chat, m["message"]["message_id"] , house , fileid , lang))
+                                            conn.commit()
+                                            if not recent:
+                                                reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": text_for(lang , "reading_menu")})
+                                        else:
+                                            reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": text_for(lang , "photo_limit")})  
                         offset = m["update_id"] + 1
                 except requests.RequestException as e:
                         hide=str(e).replace(token, "***")
