@@ -2,7 +2,7 @@ import psycopg ,requests
 from dotenv import load_dotenv
 from guest_texts import choose_language , text_for
 from errors import log_error
-import os , time
+import os , time 
 
 load_dotenv()
 token=os.getenv("TELEGRAM_GUEST_BOT_TOKEN")
@@ -12,6 +12,23 @@ API=os.getenv("API_URL" , "http://127.0.0.1:8000") + "/message"
 def telegram(method , payload):
     return requests.post(f"{TELEGRAM}/{method}" , json=payload , timeout=10)
 
+def is_name(text):
+    return len(text) <= 60 and "?" not in text and ";" not in text
+
+def save_name(conn , message):
+    asked=message.get("reply_to_message")
+    if not asked:
+        return None
+    name=message["text"]
+    if not is_name(name):
+        return None
+    chat_id=message["chat"]["id"]
+    question_id=asked["message_id"]
+    row=conn.execute("UPDATE menu_photos SET restaurant=%s WHERE chat_id=%s AND question_id=%s AND restaurant IS NULL RETURNING language" , (name , chat_id , question_id)).fetchone()
+    conn.commit()
+    if row is None:
+        return None
+    return row[0]
 
 offset=None
 
@@ -70,6 +87,8 @@ while True:
                                         reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "scan_qr")})
                                 else:
                                     reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": choose_language(m , "scan_qr")})
+                            elif text and (name_lang := save_name(conn , m["message"])):
+                                reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": text_for(name_lang , "name_saved") + " " + text , "reply_markup": {"remove_keyboard": True}})
                             elif text:
                                 row = conn.execute("SELECT property_id FROM telegram_chats WHERE chat_id = %s" , (guest_chat,)).fetchone()
                                 conn.commit()
@@ -108,7 +127,10 @@ while True:
                                             conn.execute("INSERT into menu_photos (chat_id , message_id , property_id , file_id , language) VALUES (%s , %s , %s , %s , %s) ON CONFLICT (chat_id, message_id) DO NOTHING" , (guest_chat, m["message"]["message_id"] , house , fileid , lang))
                                             conn.commit()
                                             if not recent:
-                                                reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": text_for(lang , "reading_menu")})
+                                                reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": text_for(lang , "reading_menu") , "reply_markup": {"force_reply": True}}).json()
+                                                if reply["ok"]:
+                                                    conn.execute("UPDATE menu_photos SET question_id=%s WHERE chat_id=%s and message_id=%s" , (reply["result"]["message_id"] ,guest_chat ,m["message"]["message_id"], ))
+                                                    conn.commit()
                                         else:
                                             reply=telegram("sendMessage" , {"chat_id": guest_chat, "text": text_for(lang , "photo_limit")})  
                         offset = m["update_id"] + 1

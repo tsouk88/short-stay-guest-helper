@@ -1,6 +1,6 @@
 # Guest reply assistant for small holiday rentals
 
-A multilingual assistant that drafts replies to guest messages for a holiday rental host, with the host approving every reply before it is sent. Guests write on Telegram in their own language; the host reads and answers in Greek.
+A multilingual assistant that drafts replies to guest messages for a holiday rental host, with the host approving every reply to a question before it is sent. Guests write on Telegram in their own language; the host reads and answers in Greek.
 
 
 https://github.com/user-attachments/assets/a5d0e496-0108-4978-b026-c20f3f7dcf1d
@@ -21,7 +21,8 @@ What it does:
 - For food questions it also searches restaurant menus, through an MCP server, and says when a restaurant needs a car from the house.
 - The host approves, replies with their own text in Greek, or hands the question off ("I'll reply myself"). A Greek edit is translated into the guest's language and comes back to the host for a second approval. A handoff sends the guest a fixed note in their language and keeps the message open, so the host can reply later the same way.
 - After a handoff the conversation belongs to the host: the guest's next messages arrive translated, without a draft, until the host hands it back with one button or two hours pass.
-- **Nothing reaches the guest until the host has seen the exact text being sent.**
+- A guest can also send photos of a restaurant menu and get the dishes in their own language. The host gets the same photos and dishes.
+- **No answer to a question reaches the guest until the host has seen the exact text being sent.** Menu photos are the one exception (see below).
 
 ## How it works
 
@@ -91,6 +92,16 @@ retrieve_context → find_food → generate_draft → check_draft ─(unknown li
 - When the guest only asks where to eat, the reply names up to three restaurants near the house and asks what they would like and if they have a car, both in one message, because every reply waits for the host. The answer to that question is understood through the conversation memory.
 - If the menu server is down, the guest still gets a reply, without restaurants.
 
+**Menu photos**
+- The translated dishes go to the guest without approval: they are sitting at the table with the menu in front of them, and waiting for the host would make the feature useless. The host gets a copy, and the guest's text says it was read automatically and to ask the restaurant about allergies and prices.
+- `photo_worker.py` is its own process, because reading one photo can take half a minute and would hold up everyone else's questions. It waits for 20 seconds of quiet, so several pages become one reply.
+- One model call per photo returns both "is this a menu?" and the dishes. A photo that is not a menu gets a fixed reply, and the host is not notified.
+- The dishes are saved before anything is sent, and the sends to the guest and to the host are recorded separately. A retry does only the steps that are missing: it does not read a photo again or send the guest the same dishes twice. A stuck photo is retried after 10 minutes, and fails after 2 attempts.
+- The bot asks for the name of the restaurant. Telegram opens the answer as a reply by itself, so a guest who ignores it and asks something else would also be "replying": text with a question mark or over 60 characters is handled as a normal question, and a saved name is repeated back to the guest.
+- The model also says whether it could read the whole photo, and leaves a price empty instead of guessing it. If any photo was not fully read, both the guest and the host see a warning above the dishes.
+- Limits: 8 photos per guest and 20 in total in 24 hours. The photo itself is never stored, and Telegram's file id is deleted once everything is sent.
+- Dishes from photos are not added to the restaurant menus yet.
+
 **When the host takes over**
 - `telegram_chats.host_until` says until when the host has the conversation. A handoff, and each reply in that conversation, sets it to two hours from now; the "assistant continues" button clears it. The time limit is there for when the host forgets to press the button.
 - `POST /message` stores the result as a `host_mode` boolean on the message. A conditional edge at the start of the graph reads it and skips retrieval, drafting and checking, so the only model call before the host sees the message is the translation of the question. A message in Greek script needs none.
@@ -117,13 +128,14 @@ retrieve_context → find_food → generate_draft → check_draft ─(unknown li
 - The RAG and memory evals above have not been run again since the food rules were added to the prompt.
 - `evals_translation.py`: checks the language code, that numbers and times survive the round trip, and that Greek is left as is. The last run scored 27/27 (9 cases × 3 runs).
 - `test_unknown.py`: pytest for the link/price/phone guard.
+- Menu photos have no evaluation set yet. They were checked by hand on one Greek menu (26 dishes, names and prices correct) and one blurry menu board (warning shown, unreadable prices left empty), and the Turkish translation has not been checked by a Turkish speaker.
 
 Known gap: the judge has not been calibrated against human labels yet. It was seen passing a reply that mentioned the wrong house's Wi-Fi.
 
 ## Tech stack
 
 - **Backend:** Python, FastAPI, LangGraph (interrupt, conditional edges, Postgres checkpointer), LangChain
-- **Model:** Gemini (`gemini-3.6-flash` for drafts and translation, `gemini-embedding-2` for retrieval)
+- **Model:** Gemini (`gemini-3.6-flash` for drafts and translation, `gemini-3.8-flash` for menu photos, `gemini-embedding-2` for retrieval)
 - **Database:** PostgreSQL 17 with pgvector, in Docker
 - **Restaurant menus:** MCP server over streamable HTTP (`mcp` Python SDK), in its own container
 - **Channels:** Telegram Bot API over plain `requests` (no bot framework)
@@ -141,7 +153,9 @@ menus.py           MCP client for the restaurant menu server
 translation.py     translation for the host and of host edits
 guards.py          deterministic check for links, prices and phone numbers not in the notes or menus
 ingest.py          splits data/house-*.md by section, embeds, stores in `chunks`
-guest_bot.py       Telegram bot for guests: /start deep link per house, questions, reply delivery
+photo_worker.py    claims menu photos, sends the dishes to the guest and a copy to the host
+menu_photo.py      reads one photo: is it a menu, and which dishes
+guest_bot.py       Telegram bot for guests: /start deep link per house, questions, photos, reply delivery
 host_bot.py        Telegram bot for the host: notifications, approve/handoff buttons, edit by reply
 errors.py          saves unexpected crashes to the `errors` table
 crash.py           crash points for the recovery tests
@@ -184,7 +198,7 @@ docker compose build
 docker compose run --rm worker python ingest.py    # embeds data/house-*.md
 ```
 
-4. Start everything: Postgres, API, menu server, worker, both bots and the web page.
+4. Start everything: Postgres, API, menu server, both workers, both bots and the web page.
 
 ```bash
 docker compose up -d --build
@@ -192,7 +206,7 @@ docker compose up -d --build
 
 The web form is on http://127.0.0.1:3000 and the approval page on http://127.0.0.1:3000/approve.
 
-For development, each Python process can also run from a virtual environment (`uvicorn main:app --reload`, `python worker.py`, `python host_bot.py`, `python guest_bot.py`). Stop its container first: Telegram allows only one process per bot to poll for messages.
+For development, each Python process can also run from a virtual environment (`uvicorn main:app --reload`, `python worker.py`, `python photo_worker.py`, `python host_bot.py`, `python guest_bot.py`). Stop its container first: Telegram allows only one process per bot to poll for messages.
 
 Guests start with `https://t.me/<guest_bot>?start=house-1`, which is the link inside the QR code for that house.
 
@@ -203,6 +217,7 @@ The database password in `docker-compose.yml` is a throwaway for local use, and 
 The full loop works end to end on Telegram: guest question → draft → host approval or edit → reply delivered in the guest's language. It runs on one PC. The two houses in `data/` are fictional, and the system is not yet used by a real host.
 
 Next:
+- let the host approve the dishes from a menu photo, so they join the restaurant menus;
 - calibrate the judge against human labels;
 - count wrong off-topic marks on real messages; if they are rare, decline off-topic requests without approval and notify the host;
 - classify messages, then run auto-send in shadow mode for categories fully answered by the notes (exceptions, money, complaints and emergencies always go to the host);

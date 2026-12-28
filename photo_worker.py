@@ -55,7 +55,7 @@ def read_photo(conn , photo):
         conn.execute("UPDATE menu_photos SET status='not_menu' WHERE chat_id=%s AND message_id=%s", (chat_id,message_id,))
         conn.commit()
     else:
-        conn.execute("UPDATE menu_photos SET status='read' , dishes=%s WHERE chat_id=%s AND message_id=%s", (Jsonb([d.model_dump() for d in result.dishes]) , chat_id,message_id,))
+        conn.execute("UPDATE menu_photos SET status='read' , dishes=%s , fully_read=%s WHERE chat_id=%s AND message_id=%s", (Jsonb([d.model_dump() for d in result.dishes]),result.fully_read, chat_id,message_id,))
         conn.commit()
 
 def menu_text(dishes):
@@ -69,7 +69,7 @@ def menu_text(dishes):
         lines.append(line)
     return "\n".join(lines)
 
-def guest_text(photos , language):
+def guest_text(photos , language , all_read) :
     all_dishes=[]
     found_menu=False
     for status , dishes in photos:
@@ -77,7 +77,10 @@ def guest_text(photos , language):
             found_menu=True
             all_dishes += dishes
     if all_dishes:
-        return menu_text(all_dishes) + "\n\n" + text_for(language , "menu_note")
+        if not all_read:
+            return text_for(language , "partly_read") + "\n\n" + menu_text(all_dishes) + "\n\n" + text_for(language , "menu_note")
+        else:
+            return menu_text(all_dishes) + "\n\n" + text_for(language , "menu_note")
     if found_menu:
         return text_for(language , "unreadable")
     return text_for(language , "not_menu")
@@ -119,21 +122,29 @@ def handle_group(conn , group):
     message_ids=[photo[1] for photo in group]
     for photo in group:
         read_photo(conn , photo)
-    rows=conn.execute("SELECT message_id , file_id , status , dishes , guest_sent_at , host_sent_at FROM menu_photos WHERE chat_id=%s AND message_id=ANY(%s) ORDER BY message_id" , (chat_id , message_ids)).fetchall()
+    rows=conn.execute("SELECT message_id , file_id , status , dishes , guest_sent_at , host_sent_at , restaurant , fully_read FROM menu_photos WHERE chat_id=%s AND message_id=ANY(%s) ORDER BY message_id" , (chat_id , message_ids)).fetchall()
     conn.commit()
     for_guest=[]
     for_host=[]
     host_dishes=[]
-    for message_id , file_id , status , dishes , guest_sent_at , host_sent_at in rows:
+    place="Χωρίς Όνομα"
+    all_read=True
+    for message_id , file_id , status , dishes , guest_sent_at , host_sent_at , restaurant , fully_read in rows:
+        if restaurant:
+            place=restaurant
+        if fully_read is False:
+            all_read=False
         if not guest_sent_at:
             for_guest.append((status , dishes))
         if dishes and not host_sent_at:
             for_host.append((message_id , file_id))
             host_dishes += dishes
     if for_guest:
-        send_guest(conn , chat_id , message_ids , guest_text(for_guest , language))
+        send_guest(conn , chat_id , message_ids , guest_text(for_guest , language, all_read))
     if for_host:
-        note=f"📷 {house}: ο επισκέπτης έστειλε κατάλογο. Τα πιάτα τα διάβασε LLM και μπορεί να έχουν λάθη.\n\n"
+        note=f"📷 {house}: ο επισκέπτης έστειλε κατάλογο.\nΕστιατόριο: {place}\nΤα πιάτα τα διάβασε LLM και μπορεί να έχουν λάθη.\n\n"
+        if not all_read:
+            note+="⚠️ Δεν διαβάστηκε όλη η φωτογραφία, μπορεί να λείπουν πιάτα ή τιμές.\n\n"
         send_host(conn , chat_id , for_host , note + menu_text(host_dishes))
     conn.execute("UPDATE menu_photos SET file_id=NULL WHERE chat_id=%s AND message_id=ANY(%s)" , (chat_id , message_ids))
     conn.commit()

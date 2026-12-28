@@ -16,6 +16,7 @@ class Dish(BaseModel):
 class MenuPhoto(BaseModel):
     is_menu:bool=Field(description="Η φωτογραφία πρεπει να περιεχει κατηγορία -προιοντα(πιθανον σε 2 με 3 γλωσσες)το ενα κατω απο το αλλο με τις τιμες τους σε μια τετοια βαζεις True , για οτιδηποτε αλλο γίνεται False μια αποδειξη πληρωμης ειναι False.")
     dishes:list[Dish]=Field(description="λίστα απο τα πιάτα του μενου , αν το is_menu είναι False η λίστα μένει κενή" , default=[])
+    fully_read:bool=Field(description="True μόνο αν διάβασες καθαρά όλες τις γραμμές και όλες τις τιμές , False αν παρέλειψες έστω μία γραμμή ή δεν ήσουν σίγουρο για κάποια τιμή . Οι γραμμες που κοβονται απο τη διπλα σελιδα και δε φαινεται το ονομα τους δεν μετρανε , μετρανε οσες φαίνονται αλλα δε διαβαζονται")
 
 llm= init_chat_model(
             model="google_genai:gemini-3.8-flash",
@@ -37,6 +38,7 @@ def read_menu(image_bytes , language):
     Το νόμισμα βγαίνει από το σύμβολο του μενού και είναι το ίδιο για όλα τα προϊόντα· 
     μην μετατρέψεις ποτέ τιμές, γράψε τον αριθμό όπως αναγράφεται. 
     Αν ο κατάλογος δεν γράφει σε τι διαφέρουν οι τιμές, βάλε την ίδια την τιμή στο όνομα, π.χ. 'Ψάρι (8,00 €)'. Μην επινοείς μεγέθη.
+    Αν μια τιμη δεν διαβαζεται καθαρα την αφηνεις κενη , να μη μαντευεις τιμες
     Μην επιστρέψεις επικεφαλίδες, ονόματα καταστημάτων ή σχόλια — μόνο προϊόντα με τιμή ή κενό αν η τιμή δεν αναγράφεται"""
     )
     message = HumanMessage(content=[
@@ -49,9 +51,10 @@ def read_menu(image_bytes , language):
 
 
 if __name__ == "__main__":
-    with open(r"C:\Users\tsouk\Desktop\tsek.jpg", "rb") as f:
+    with open(r"C:\Users\tsouk\Desktop\blurry-food-menu-sorry.jpg", "rb") as f:
         photo = f.read()
     x=read_menu(photo, "tr")
     print(x.is_menu)
+    print(x.fully_read)
     for d in x.dishes:
         print(f"{d.name} - {d.translated} - {d.price} \n")

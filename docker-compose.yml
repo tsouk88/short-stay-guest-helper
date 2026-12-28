@@ -84,6 +84,17 @@ services:
         condition: service_healthy
       api:
         condition: service_started
+  # Reads menu photos. Separate from worker: one photo can take half a minute.
+  photo_worker:
+    image: airbnb
+    command: python photo_worker.py
+    env_file: .env
+    restart: unless-stopped
+    environment:
+      DB_URL: postgresql://airbnb:airbnb@postgres:5432/airbnb
+    depends_on:
+      postgres:
+        condition: service_healthy
   web:
     build: ./web
     restart: unless-stopped
