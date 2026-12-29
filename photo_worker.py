@@ -104,16 +104,36 @@ def send_guest(conn , chat_id , message_ids , text):
     conn.execute("UPDATE menu_photos SET guest_sent_at=now() WHERE chat_id=%s AND message_id=ANY(%s)" , (chat_id , message_ids,))
     conn.commit()
 
-def send_host(conn , chat_id , photos , text):
+def save_approval(conn , chat_id , message_ids , dishes):
+    first_message_id=message_ids[0]
+    row=conn.execute("""
+        INSERT INTO menu_approvals (chat_id , first_message_id , message_ids , dishes)
+        VALUES (%s , %s , %s , %s)
+        ON CONFLICT (chat_id , first_message_id) DO UPDATE SET dishes = EXCLUDED.dishes
+        RETURNING id
+        """ , (chat_id , first_message_id , message_ids , Jsonb(dishes))).fetchone()
+    conn.commit()
+    return row[0]
+
+def send_host(conn , chat_id , photos , text, dishes):
     for message_id , file_id in photos:
         reply=requests.post(f"{HOST}/sendPhoto" , data={"chat_id": host_chat} , files={"photo": ("menu.jpg" , download(file_id))} , timeout=60).json()
         if not reply["ok"]:
             raise RuntimeError(reply["description"])
-    for part in split_text(text):
+    message_ids=[p[0] for p in photos]
+    approval_id=save_approval(conn , chat_id , message_ids , dishes)
+    keyboard = { "inline_keyboard": [
+                    [ {"text": "✅ Στα μενού", "callback_data": f"menu:yes:{approval_id}"}, {"text": "❌ Όχι", "callback_data": f"menu:no:{approval_id}"} ]
+                        ]
+                }
+    parts=split_text(text)
+    for part in parts[:-1]:
         sent=requests.post(f"{HOST}/sendMessage" ,  json={"chat_id": host_chat, "text": part} , timeout=30).json()
         if not sent["ok"]:
             raise RuntimeError(sent["description"])
-    message_ids=[p[0] for p in photos]
+    sent=requests.post(f"{HOST}/sendMessage" ,  json={"chat_id": host_chat, "text": parts[-1] ,"reply_markup": keyboard} , timeout=30).json()
+    if not sent["ok"]:
+        raise RuntimeError(sent["description"])
     conn.execute("UPDATE menu_photos SET host_sent_at=now() WHERE chat_id=%s AND message_id=ANY(%s)" , (chat_id , message_ids,))
     conn.commit() 
 
@@ -145,7 +165,7 @@ def handle_group(conn , group):
         note=f"📷 {house}: ο επισκέπτης έστειλε κατάλογο.\nΕστιατόριο: {place}\nΤα πιάτα τα διάβασε LLM και μπορεί να έχουν λάθη.\n\n"
         if not all_read:
             note+="⚠️ Δεν διαβάστηκε όλη η φωτογραφία, μπορεί να λείπουν πιάτα ή τιμές.\n\n"
-        send_host(conn , chat_id , for_host , note + menu_text(host_dishes))
+        send_host(conn , chat_id , for_host , note + menu_text(host_dishes) , host_dishes)
     conn.execute("UPDATE menu_photos SET file_id=NULL WHERE chat_id=%s AND message_id=ANY(%s)" , (chat_id , message_ids))
     conn.commit()
 

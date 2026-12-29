@@ -1,5 +1,6 @@
 import psycopg ,requests
 from dotenv import load_dotenv
+from host_menu import menu_button , menu_name
 from errors import log_error
 import os , time
 
@@ -66,12 +67,21 @@ while True:
                         hide=str(e).replace(token, "***")
                         print(hide, type(e).__mro__)
                 try:
-                    info=telegram("getUpdates" , {"offset" : offset}).json()
+                    info=telegram("getUpdates" , {"offset" : offset , "timeout": 5}).json()
                     if not info["ok"]:
                         print(info["description"])
                         info={"result": []}
+                        time.sleep(5)
                     for m in info["result"]:
-                        if "callback_query" in m:
+                        if "callback_query" in m and m["callback_query"]["data"].startswith("menu:"):
+                            if str(m["callback_query"]["from"]["id"]) == chat_id:
+                                text , keyboard =menu_button(conn , m["callback_query"]["data"] , m["callback_query"]["message"]["message_id"])
+                                reply=telegram("answerCallbackQuery" , {"callback_query_id":  m["callback_query"]["id"], "text" : text})
+                                payload={"chat_id": chat_id , "message_id": m["callback_query"]["message"]["message_id"], "text" : f"{m["callback_query"]["message"]["text"]}\n{text}"}
+                                if keyboard:
+                                    payload["reply_markup"]=keyboard
+                                clear=telegram("editMessageText" , payload) 
+                        elif "callback_query" in m:
                             if str(m["callback_query"]["from"]["id"]) == chat_id:
                                 dec , msgid = m["callback_query"]["data"].split(":")
                                 if dec == "resume":
@@ -102,7 +112,11 @@ while True:
                                         found=conn.execute("SELECT id , handoff_at , host_mode FROM messages WHERE telegram_msgid= %s" ,(m["message"]["reply_to_message"]["message_id"],) ).fetchone()
                                         conn.commit()
                                         if not found:
-                                            telecall=telegram("sendMessage" , {"chat_id": chat_id , "text": "Αυτή η ειδοποίηση δεν είναι πια ενεργή." })
+                                            text , keyboard = menu_name(conn , m["message"]["reply_to_message"]["message_id"] , hosttext)
+                                            payload={"chat_id": chat_id , "text": text}
+                                            if keyboard:
+                                                payload["reply_markup"]=keyboard
+                                            telecall=telegram("sendMessage" , payload)
                                         else:
                                             try:
                                                 apicall=requests.post(API , json={"id": str(found[0]), "decision": "edit" , "edited_body": hosttext} ,timeout=10)
@@ -128,7 +142,7 @@ while True:
                 except requests.RequestException as e:
                     hide=str(e).replace(token, "***")
                     print(hide, type(e).__name__)
-                time.sleep(5)
+                    time.sleep(5)
     except psycopg.OperationalError as e:
         print(e)
         time.sleep(10)

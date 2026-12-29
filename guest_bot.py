@@ -65,10 +65,11 @@ while True:
                         hide=str(e).replace(token, "***")
                         print(hide, type(e).__name__)       
                 try :
-                    info=telegram("getUpdates" , {"offset" : offset}).json()
+                    info=telegram("getUpdates" , {"offset" : offset , "timeout": 5}).json()
                     if not info["ok"]:
                         print(info["description"])
                         info={"result": []}
+                        time.sleep(5)
                     for m in info["result"]:
                         if "message" in m:
                             text=m["message"].get("text")
@@ -137,7 +138,7 @@ while True:
                 except requests.RequestException as e:
                         hide=str(e).replace(token, "***")
                         print(hide, type(e).__name__)         
-                time.sleep(5)
+                        time.sleep(5)
     except psycopg.OperationalError as e:
         print(e)
         time.sleep(10)
