@@ -21,7 +21,7 @@ What it does:
 - For food questions it also searches restaurant menus, through an MCP server, and says when a restaurant needs a car from the house.
 - The host approves, replies with their own text in Greek, or hands the question off ("I'll reply myself"). A Greek edit is translated into the guest's language and comes back to the host for a second approval. A handoff sends the guest a fixed note in their language and keeps the message open, so the host can reply later the same way.
 - After a handoff the conversation belongs to the host: the guest's next messages arrive translated, without a draft, until the host hands it back with one button or two hours pass.
-- A guest can also send photos of a restaurant menu and get the dishes in their own language. The host gets the same photos and dishes.
+- A guest can also send photos of a restaurant menu and get the dishes in their own language. The host gets the same photos and dishes, and can approve them so they join the restaurant menus.
 - **No answer to a question reaches the guest until the host has seen the exact text being sent.** Menu photos are the one exception (see below).
 
 ## How it works
@@ -84,7 +84,7 @@ retrieve_context → find_food → generate_draft → check_draft ─(unknown li
 - Prices are compared as numbers, so "10.0 €" in a menu matches "10€" in the draft, and a percentage never matches a price. The check only knows that a price exists in the notes or menus, not that it belongs to the right dish.
 
 **Restaurants (MCP)**
-- The menus live in a separate project, [restaurant-rag](https://github.com/tsouk88/restaurant-rag). Its `menu_mcp.py` exposes one read-only MCP tool, `search_menus`, which returns dishes with restaurant, area and price, not a written answer.
+- The menus live in a separate project, [restaurant-rag](https://github.com/tsouk88/restaurant-rag). Its `menu_mcp.py` exposes three MCP tools: `search_menus` returns dishes with restaurant, area and price, not a written answer; `list_restaurants` says which restaurants have a menu; `add_dishes` writes the dishes the host approved. The model that answers guests is given only `search_menus`. The other two are called from code.
 - `find_food` is one step in the fixed graph. The model decides whether to call the tool and with which dish, area and type of restaurant. The results join the notes in the graph state, so the draft and the price check see them for that message only.
 - The search text is always in Greek, whatever language the guest writes in. The menu server stores a Greek version of every dish for the search and returns the original line. An earlier version put Greek and English in one search text; that is one embedding, and it was worse on the English and Italian menus.
 - Many restaurants have no menu we can load. They are in `data/restaurants.txt` (name, area, kind of food, Google Maps link). Code picks the ones in the area the guest asks about, or the area of the house, and adds them to the notes in random order, so the same ones are not always first. The draft may name at most three, with their links, and must not state dishes, prices or opening hours for them.
@@ -100,7 +100,13 @@ retrieve_context → find_food → generate_draft → check_draft ─(unknown li
 - The bot asks for the name of the restaurant. Telegram opens the answer as a reply by itself, so a guest who ignores it and asks something else would also be "replying": text with a question mark or over 60 characters is handled as a normal question, and a saved name is repeated back to the guest.
 - The model also says whether it could read the whole photo, and leaves a price empty instead of guessing it. If any photo was not fully read, both the guest and the host see a warning above the dishes.
 - Limits: 8 photos per guest and 20 in total in 24 hours. The photo itself is never stored, and Telegram's file id is deleted once everything is sent.
-- Dishes from photos are not added to the restaurant menus yet.
+
+**From a photo to the menus**
+- Under the dishes the host gets two buttons, yes or no. After yes, they pick the area and the restaurant with buttons, or add a new restaurant with the name the guest gave or another one. The host decides whether two names are the same place.
+- The approval is a row in `menu_approvals`. When there is no photo waiting, `photo_worker.py` claims an approved row, sends the dishes to the menu server and tells the host how many went in. If the menu server is down, it tries again after 10 minutes, and after the second failure the host is told.
+- A dish that is already in the menu is not added twice. The names are compared without accents, capitals and extra spaces, and only the price is updated. An empty price never replaces an old one. The same dish written in another way goes in twice.
+- A restaurant created from a photo is marked as partial. If a guest asks such a restaurant for a dish we have not seen, the prompt tells the model never to say that they do not have it, and to suggest asking them, with the link.
+- Tried live once, with a Greek menu of 26 dishes. A menu with no Greek on it, where the names are translated first, has only been tested in parts.
 
 **When the host takes over**
 - `telegram_chats.host_until` says until when the host has the conversation. A handoff, and each reply in that conversation, sets it to two hours from now; the "assistant continues" button clears it. The time limit is there for when the host forgets to press the button.
@@ -124,7 +130,7 @@ retrieve_context → find_food → generate_draft → check_draft ─(unknown li
 
 - `evals_rag.py`: RAG cases in `evals_rag_cases.py`. They cover answerable questions, gaps in the notes, near-miss pairs (a dishwasher is not a washing machine), multi-part questions, problems, prompt injection, another house's data and off-topic requests. Each draft gets deterministic checks (`must_contain` / `must_not_contain`) and an LLM judge that labels the error type (`invention`, `over_caution`, `other`). Last run: 82/84 (28 cases × 3 runs), after the conversation memory rules were added to the prompt. The two failures were small additions the notes do not support ("you can use it anytime during your stay"), each in one run out of three. The run before that change scored 84/84. Earlier full runs with 3 runs per case found real failures, which led to the current prompt.
 - `evals_memory.py`: 10 short conversations, such as the same "and at Kavos?" after a question about the bus and after one about sunbeds, which need different answers. It also checks that a clear question is not rewritten. Last run: 30/30 (10 cases × 3 runs). In a single run without the memory, 3 of the 7 follow-ups failed; the model got the other 4 right from the notes alone.
-- `evals_food.py`: 18 food questions through the real menu server: a general question, nearby on foot, a named restaurant, a price per kilo, a wrong price from the guest, a dish that no restaurant has, a restaurant without a menu, and questions that must not trigger the search. Last full run: 53/54 (18 cases × 3 runs). The failure was a question about a restaurant without a menu, where one draft did not mention it. A prompt rule was added for it, and only that case and one related case were run again (6/6). After the change for general questions, only the five cases it touches were run (1, 2, 3, 14 and 16): case 3 failed because the draft asked about a car the guest had said they do not have, and after a fix cases 3 and 16 passed (6/6). The menus are not in the repo, so the cases need the same menus to pass.
+- `evals_food.py`: 19 food questions through the real menu server: a general question, nearby on foot, a named restaurant, a price per kilo, a wrong price from the guest, a dish that no restaurant has, a restaurant without a menu, a dish missing from a partial menu, and questions that must not trigger the search. Last full run: 53/54, before the partial menu case was added (18 cases × 3 runs). The failure was a question about a restaurant without a menu, where one draft did not mention it. A prompt rule was added for it, and only that case and one related case were run again (6/6). After the change for general questions, only the five cases it touches were run (1, 2, 3, 14 and 16): case 3 failed because the draft asked about a car the guest had said they do not have, and after a fix cases 3 and 16 passed (6/6). After the partial menu rule, only that case and cases 4 and 8 were run with the final wording (9/9). The menus are not in the repo, so the cases need the same menus to pass.
 - The RAG and memory evals above have not been run again since the food rules were added to the prompt.
 - `evals_translation.py`: checks the language code, that numbers and times survive the round trip, and that Greek is left as is. The last run scored 27/27 (9 cases × 3 runs).
 - `test_unknown.py`: pytest for the link/price/phone guard.
@@ -153,10 +159,11 @@ menus.py           MCP client for the restaurant menu server
 translation.py     translation for the host and of host edits
 guards.py          deterministic check for links, prices and phone numbers not in the notes or menus
 ingest.py          splits data/house-*.md by section, embeds, stores in `chunks`
-photo_worker.py    claims menu photos, sends the dishes to the guest and a copy to the host
+photo_worker.py    claims menu photos, sends the dishes to the guest and the host, and approved dishes to the menu server
 menu_photo.py      reads one photo: is it a menu, and which dishes
 guest_bot.py       Telegram bot for guests: /start deep link per house, questions, photos, reply delivery
 host_bot.py        Telegram bot for the host: notifications, approve/handoff buttons, edit by reply
+host_menu.py       the host's buttons for approving photo dishes: area, restaurant, kind of food
 errors.py          saves unexpected crashes to the `errors` table
 crash.py           crash points for the recovery tests
 db/                schema.sql and numbered migrations
@@ -217,7 +224,6 @@ The database password in `docker-compose.yml` is a throwaway for local use, and 
 The full loop works end to end on Telegram: guest question → draft → host approval or edit → reply delivered in the guest's language. It runs on one PC. The two houses in `data/` are fictional, and the system is not yet used by a real host.
 
 Next:
-- let the host approve the dishes from a menu photo, so they join the restaurant menus;
 - calibrate the judge against human labels;
 - count wrong off-topic marks on real messages; if they are rare, decline off-topic requests without approval and notify the host;
 - classify messages, then run auto-send in shadow mode for categories fully answered by the notes (exceptions, money, complaints and emergencies always go to the host);
