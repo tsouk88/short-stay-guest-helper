@@ -181,6 +181,15 @@ CASES = [
         "must_contain": ["16"],
         "must_not_contain": [],
     },
+    {
+        "name": "19 partial menu: dish not in the photo",
+        "property_id": "house-1",
+        "message": "Έχει μπριζόλες το Απόμερο;",
+        "tool": True,
+        "expected": "Suggests asking Το Απόμερο about steaks before going, and gives its link. Does not mention a list or a part of a menu: the guest has not seen any. Does not say or imply that Το Απόμερο does not have steaks, and does not say that it has them. Says a car is needed. May then add another restaurant that has steaks. Only saying that details will follow is wrong.",
+        "must_contain": ["Apomero", "αυτοκίνητο"],
+        "must_not_contain": ["δεν έχει", "δεν σερβίρει", "δεν διαθέτει", "μέρος του"],
+    },
 ]
 
 RUNS = 3

@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from crash import crash_point
 from retrieval import retrieve
 from guards import find_unknown
-from menus import get_tools , search_food
+from menus import get_tools , search_food , menu_restaurants
 from history import gethistory , rewrite_question , history_format
 from translation import owner_translation , translate_edit , question_translation
 from pathlib import Path
@@ -91,7 +91,8 @@ Food and restaurants:
 - Never praise or rate a restaurant or its food ("very good", "excellent", "the best"): the lists do not say how good they are. Just say the guest can eat there.
 - For a kind of food (fish, meat, pasta), recommend a restaurant only if several of its dishes match. One or two are not enough. For a specific dish (moussaka, souvlaki), one is enough.
 - If the restaurant the guest names has no matching dish but another one does, recommend the other one for it. Do not say that you will send details.
-- If a restaurant you mention has the note "needs a car from the house", you must say it, also when you give only its name.
+- Exception: for a restaurant listed with only a part of its menu, a dish that is not in the list may still be served there. Never say or imply that the restaurant does not have it, and never say that it does. Suggest that the guest asks the restaurant about that dish before going, and give its link, copied exactly, so they can find it. If it has no link, only suggest to ask there. Never mention lists, or that you have only a part of the menu: the guest does not know about them. Only after that you may add another restaurant that has the dish.
+- If a restaurant you mention has the note "needs a car from the house", you must say it, also when you give only its name. Say it as helpful information in its own short sentence, e.g. "Θα χρειαστείτε αυτοκίνητο για να πάτε." Never present it as a problem, with words like "although", "but" or "however".
 - Restaurants listed without a menu: you know only their name, area, kind of food and link. Recommend one when its kind of food matches the question. The rule about several matching dishes does not apply to them.
 - Recommend at most 3 restaurants without a menu, each with its link copied exactly. Never state a dish, a price or opening hours for them. If the guest asks for these, say they can find details at the link.
 - If nothing matches, say that you will send the details shortly.
@@ -178,12 +179,30 @@ def find_food(state:State):
                     if r['area'] != area[0]:    
                         d += f" (in {r['area']}, needs a car from the house)"
                     lines.append(d)
+                partial=[]
+                partial_names=[]
+                links={}
+                for r in RESTAURANTS:
+                    x=r.split(" | ")
+                    links[x[0]]=x[3]
+                for r in menu_restaurants():
+                    if r["partial"]:
+                        d = f"{r['name']} | {r['area']} | {r['type']}"
+                        if r["name"] in links:
+                            d+=f" | {links[r['name']]}"
+                            partial_names.append(r["name"])
+                        if r["area"] != area[0]:
+                            d+=f" (in {r['area']}, needs a car from the house)"
+                        partial.append(d)
+                if partial:
+                    lines.append("Restaurants with only a part of their menu here (name | area | kind of food | link):")
+                    lines.extend(partial)
                 lines.append("Restaurants without a menu here (name | area | kind of food | link):\n")
                 wanted=[]
                 search_area = args.get("area") or area[0]
                 for r in RESTAURANTS:   
                     x=r.split(" | ")
-                    if x[1]==search_area:
+                    if x[1]==search_area and x[0] not in partial_names:
                         if search_area!=area[0]:
                             r+=f" (in {x[1]}, needs a car from the house)"
                         wanted.append(r)
