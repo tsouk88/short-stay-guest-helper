@@ -92,6 +92,7 @@ services:
     restart: unless-stopped
     environment:
       DB_URL: postgresql://airbnb:airbnb@postgres:5432/airbnb
+      MENU_MCP_URL: http://menu:8100/mcp
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,6 +1,7 @@
 import psycopg , os , requests , time
 from psycopg.types.json import Jsonb
 from menu_photo import read_menu
+from menus import save_dishes
 from guest_texts import text_for
 from dotenv import load_dotenv
 
@@ -34,6 +35,18 @@ def claim_group(conn):
             """ , (row[0],)).fetchall()
         conn.commit()
     return sorted(rows)
+
+def claim_approval(conn):
+    row= conn.execute("""UPDATE menu_approvals
+                        SET claimed_at = now() , attempts = attempts+1
+                        WHERE id = (SELECT id FROM menu_approvals
+                        WHERE status='approved' AND (claimed_at IS NULL OR claimed_at < now() - interval '10 minutes')
+                        ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+                        RETURNING id , restaurant , area , type , dishes , attempts""").fetchone()
+    conn.commit()
+    return row
+
+
 
 def download(file_id):
     post=telegram("getFile" , {"file_id": file_id}).json()
@@ -169,13 +182,40 @@ def handle_group(conn , group):
     conn.execute("UPDATE menu_photos SET file_id=NULL WHERE chat_id=%s AND message_id=ANY(%s)" , (chat_id , message_ids))
     conn.commit()
 
+def handle_approval(conn , approval):
+    approval_id , restaurant , area , type , dishes , attempts = approval
+    result = save_dishes(restaurant , area , type ,dishes)
+    conn.execute("UPDATE menu_approvals SET status='saved' WHERE id=%s" , (approval_id,))
+    conn.commit()
+    text=f"✅ Μπήκαν {result['added']} πιάτα στο {restaurant}."
+    if result["updated"]:
+        text+=f"\nΕνημερώθηκαν {result['updated']} τιμές."
+    requests.post(f"{HOST}/sendMessage" , json={"chat_id": host_chat , "text": text} , timeout=30)
 
 if __name__ == "__main__":
     with psycopg.connect(DB_URL) as conn:
         while True:
             group=claim_group(conn)
             if group is None:
-                time.sleep(2)
+                approval=claim_approval(conn)
+                if approval is None:
+                    time.sleep(2)
+                else:
+                    try:
+                        handle_approval(conn , approval)
+                    except Exception as e:
+                        conn.rollback()
+                        row=conn.execute("""UPDATE menu_approvals
+                            SET last_error=%s , status = CASE WHEN attempts >= 2 THEN 'failed' ELSE status END
+                            WHERE id=%s AND status='approved'
+                            RETURNING status
+                            """ , (str(e).replace(host_token , "***") , approval[0],)).fetchone()
+                        conn.commit()
+                        if row and row[0]=='failed':
+                            try:
+                                requests.post(f"{HOST}/sendMessage" , json={"chat_id": host_chat , "text": f"❌ Τα πιάτα για το {approval[1]} δεν μπήκαν στα μενού."} , timeout=30)
+                            except requests.RequestException:
+                                print("δεν στάλθηκε το μήνυμα λάθους")
             else:
                 try:
                     handle_group(conn , group)
