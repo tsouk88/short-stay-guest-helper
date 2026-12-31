@@ -1,16 +1,11 @@
 from pydantic import BaseModel, Field
-from langchain.chat_models import init_chat_model
+from reply_model import make_llm
 from langchain_core.output_parsers import StrOutputParser
 from dotenv import load_dotenv
 import os
 
 load_dotenv()
-llm= init_chat_model(
-            model="google_genai:gemini-3.6-flash",
-            api_key=os.getenv("GEMINI_API_KEY"),
-            max_retries=2,
-            timeout=20
-        )
+llm= make_llm()
 
 chain = llm|StrOutputParser()
 
@@ -30,7 +25,7 @@ def owner_translation(question , draft):
                 <draft>
                 {draft}
                 </draft>   """
-    model=llm.with_structured_output(OwnerView)
+    model=llm.with_structured_output(OwnerView, method="json_schema")
     response=model.invoke([("system" , system ) , ("human", human)])
     return response 
 
@@ -39,7 +34,7 @@ def question_translation(question):
     human= f"""<guest_message>
                     {question}
                     </guest_message>   """
-    model=llm.with_structured_output(GuestView)
+    model=llm.with_structured_output(GuestView, method="json_schema")
     response=model.invoke([("system" , system ) , ("human", human)])
     return response 
 

@@ -133,6 +133,7 @@ retrieve_context → find_food → generate_draft → check_draft ─(unknown li
 - `evals_food.py`: 19 food questions through the real menu server: a general question, nearby on foot, a named restaurant, a price per kilo, a wrong price from the guest, a dish that no restaurant has, a restaurant without a menu, a dish missing from a partial menu, and questions that must not trigger the search. Last full run: 53/54, before the partial menu case was added (18 cases × 3 runs). The failure was a question about a restaurant without a menu, where one draft did not mention it. A prompt rule was added for it, and only that case and one related case were run again (6/6). After the change for general questions, only the five cases it touches were run (1, 2, 3, 14 and 16): case 3 failed because the draft asked about a car the guest had said they do not have, and after a fix cases 3 and 16 passed (6/6). After the partial menu rule, only that case and cases 4 and 8 were run with the final wording (9/9). The menus are not in the repo, so the cases need the same menus to pass.
 - The RAG and memory evals above have not been run again since the food rules were added to the prompt.
 - `evals_translation.py`: checks the language code, that numbers and times survive the round trip, and that Greek is left as is. The last run scored 27/27 (9 cases × 3 runs).
+- `evals_models.py`: the same cases and judge with another model behind the replies. It was used to move the replies from `gemini-3.6-flash` to the cheaper `mistral-5-flash`. All the scores above are from Gemini. Mistral, one run per case: 27/28 RAG, 10/10 memory, 9/9 translation. Food was 15/19: two of the four failures came from area names the search did not recognize ("lagkada", "βολισσο"). The model now gets the list of areas, a rule for "close to the house" was made clearer, and cases 3, 4 and 14 then passed. In the fourth (opening hours) the reply was right but the menus were not searched. The full food set has not been run again after these changes. Mistral sometimes puts a Greek accent on the wrong syllable, which the judge does not notice.
 - `test_unknown.py`: pytest for the link/price/phone guard.
 - Menu photos have no evaluation set yet. They were checked by hand on one Greek menu (26 dishes, names and prices correct) and one blurry menu board (warning shown, unreadable prices left empty), and the Turkish translation has not been checked by a Turkish speaker.
 
@@ -141,7 +142,7 @@ Known gap: the judge has not been calibrated against human labels yet. It was se
 ## Tech stack
 
 - **Backend:** Python, FastAPI, LangGraph (interrupt, conditional edges, Postgres checkpointer), LangChain
-- **Model:** Gemini (`gemini-3.6-flash` for drafts and translation, `gemini-3.8-flash` for menu photos, `gemini-embedding-2` for retrieval)
+- **Models:** `mistral-5-flash` through OpenRouter for drafts, the menu search and translation (set with `REPLY_MODEL`; without it, `gemini-3.6-flash`). Gemini for menu photos and the eval judge (`gemini-3.8-flash`) and for retrieval (`gemini-embedding-2`)
 - **Database:** PostgreSQL 17 with pgvector, in Docker
 - **Restaurant menus:** MCP server over streamable HTTP (`mcp` Python SDK), in its own container
 - **Channels:** Telegram Bot API over plain `requests` (no bot framework)
@@ -153,6 +154,7 @@ Known gap: the judge has not been calibrated against human labels yet. It was se
 main.py            FastAPI: POST /message (limits, junk filter, idempotent insert), POST /decision, GET /messages
 worker.py          claims messages, runs and resumes the graph
 graph.py           LangGraph: retrieval, draft, guard, translation, approval interrupt, send
+reply_model.py     the model for drafts, menu search and translation, chosen in `.env`
 history.py         recent chat of a Telegram guest, and rewriting a follow-up for the search
 retrieval.py       pgvector search filtered by property
 menus.py           MCP client for the restaurant menu server
@@ -174,12 +176,14 @@ evals_*.py         evaluation runners and cases
 
 ## Running locally
 
-Requires Docker, a Gemini API key and two Telegram bots made with @BotFather.
+Requires Docker, a Gemini API key, an OpenRouter API key (only for `REPLY_MODEL`) and two Telegram bots made with @BotFather.
 
 1. Create `.env` in the project root (not committed):
 
 ```
 GEMINI_API_KEY=...
+OPENROUTER_API_KEY=...        # only for an openrouter: model
+REPLY_MODEL=openrouter:mistralai/mistral-5-flash   # leave out to use Gemini
 TELEGRAM_HOST_BOT_TOKEN=...
 TELEGRAM_HOST_CHAT_ID=...     # only this chat can approve
 TELEGRAM_GUEST_BOT_TOKEN=...

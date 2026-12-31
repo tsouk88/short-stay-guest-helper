@@ -1,5 +1,5 @@
 from langgraph.types import interrupt
-from langchain.chat_models import init_chat_model
+from reply_model import make_llm
 from langgraph.graph import StateGraph, START, END
 from typing import TypedDict
 from pydantic import BaseModel , Field
@@ -28,13 +28,7 @@ for part in parts:
 
                 
 
-llm = init_chat_model(
-            model="google_genai:gemini-3.6-flash",
-            api_key=os.getenv("GEMINI_API_KEY"),
-            max_retries=2,
-            timeout=20
-        )
-
+llm = make_llm()
 
 class State(TypedDict):
     message_id : str
@@ -132,7 +126,7 @@ Format:
                     <</new question>> """
     else:
         human=body
-    model=llm.with_structured_output(DraftResult)
+    model=llm.with_structured_output(DraftResult, method="json_schema")
     response = model.invoke([("system" , system ) , ("human", human)])     
     return response
 
