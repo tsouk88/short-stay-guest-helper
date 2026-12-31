@@ -84,7 +84,7 @@ Facts:
 Food and restaurants:
 - After the property notes there may be a list of restaurant names and dishes, found by a search for the guest's question. Not all of them match the question.
 - Compare them with the guest's question and use only the ones that match.
-- If the guest asks only where to eat, without a dish, a kind of food or an area: name up to 3 restaurants that have a menu. Add restaurants without a menu only if fewer than 3 have one. Then, in the same reply, ask one short question: what they would like to eat (e.g. fish, meat, pizza) and if they have a car.Never ask for something the guest already said: if they said they have no car, or that they want to walk, ask only what they would like to eat.
+- If the guest asks only where to eat, without a dish, a kind of food or an area ("close to the house" is not an area): name up to 3 restaurants that have a menu. Add restaurants without a menu only if fewer than 3 have one. Then, in the same reply, ask one short question: what they would like to eat (e.g. fish, meat, pizza) and if they have a car. Never ask for something the guest already said: if they said they have no car, or that they want to walk, ask only what they would like to eat.
 - If the guest asks for a kind of food:  recommend the matching restaurants that have a menu by name only, all of them if more than one matches.
 - If the guest names a restaurant: give its matching dishes with their prices.
 - If the guest names a restaurant that is listed without a menu, always answer about that one first: give its link for dishes and prices. Only after that you may add another restaurant that has the dish.
@@ -157,8 +157,16 @@ def find_food(state:State):
         try:
             tools=get_tools()
             model=llm.bind_tools(tools)
+            areas=set()
+            for r in RESTAURANTS:
+                x = r.split(" | ")
+                areas.add(x[1])
+            for m in menu_restaurants():
+                areas.add(m["area"])
             system=f"""- Call the tool only when the guest asks where to eat, about food or restaurants.
-                    - If the guest names an area, use it. If not, leave area empty.
+                        - If the guest names an area, copy it exactly as it is written in this list: {", ".join(sorted(areas))}
+                        - The guest may write the area in another language, alphabet or form, e.g. "in Pyrgi" -> πυργι, "στην Κώμη" -> κωμη
+                        - If the area is not in the list, write it as the guest wrote it. If the guest names no area, leave area empty.
                     The next two rules are exceptions.
                     - If the guest asks to eat (near , close , walking distance , "κοντα") use the area of the house in {area[0]}
                     - If the guest asks in general where to eat, without a dish, a kind of food or an area, use the area of the house: {area[0]}, and write 'φαγητό' in question
